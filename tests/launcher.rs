@@ -70,6 +70,13 @@ impl Alogs {
 
 impl Drop for Alogs {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            // a stand-in left open would make the other tests fail too
+            for place in [self.data.join("studio/hosted"), self.data.with_file_name("own")] {
+                let _ = fs::create_dir_all(&place);
+                let _ = fs::write(place.join("cmd-0.json"), "{}");
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -77,6 +84,18 @@ impl Drop for Alogs {
 
 fn running(s: &Value) -> bool {
     s["studio"]["running"] == true
+}
+
+/// What the stand-in was started with, once its window is there.
+fn started(dir: &Path) -> String {
+    let start = Instant::now();
+    loop {
+        if let Ok(args) = fs::read_to_string(dir.join("started.txt")) {
+            return args;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "the stand-in didn't start");
+        std::thread::sleep(Duration::from_millis(30));
+    }
 }
 
 fn ended(pid: u32) {
@@ -107,7 +126,7 @@ fn install_open_update_while_open_close() {
     assert_eq!((&s["offer"], &s["problem"], &s["studio"]["place"], &s["studio"]["version"]), (&Value::Null, &Value::Null, &json!("data"), &json!("1.0.1")));
     a.command(json!({"command": "open"}));
     let first = a.until("open", running)["studio"]["pid"].as_u64().unwrap() as u32;
-    let args = fs::read_to_string(a.data.join("studio/started.txt")).unwrap();
+    let args = started(&a.data.join("studio"));
     assert_eq!(args.lines().take(2).collect::<Vec<_>>(), ["--launcher", "--data"]);
     assert!(!args.contains("--parent"));
 
@@ -157,6 +176,7 @@ fn a_copy_of_the_players_own() {
     a.command(json!({"command": "install"}));
     a.command(json!({"command": "open"}));
     let pid = a.until("open", running)["studio"]["pid"].as_u64().unwrap() as u32;
+    started(&own);
     assert!(!a.data.join("app").exists() && r.asked.load(std::sync::atomic::Ordering::Relaxed) == 0);
     a.command(json!({"command": "close"}));
     a.until("closed", |s| !running(s));

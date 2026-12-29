@@ -26,10 +26,6 @@ fn main() {
     let beside = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let data = after("--data").map(PathBuf::from);
     let slow = std::fs::read_to_string(beside.join("close-after.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-    if let Some(data) = &data {
-        std::fs::create_dir_all(data).unwrap();
-        std::fs::write(data.join("started.txt"), args.join("\n")).unwrap();
-    }
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     unsafe {
         let (class, title) = (wide("StandIn"), wide("Mirrorsea Studio (stand-in)"));
@@ -38,11 +34,16 @@ fn main() {
         let hwnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class.as_ptr(), title.as_ptr(), WS_POPUP, -30000, -30000, 200, 100, null_mut(), null_mut(), wc.hInstance, null());
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetTimer(hwnd, 1, 100, None);
+        // only now: whoever sees this file can tell its window to close
+        let into = data.as_ref().unwrap_or(&beside);
+        std::fs::create_dir_all(into).unwrap();
+        std::fs::write(into.join("started.tmp"), args.join("\n")).unwrap();
+        std::fs::rename(into.join("started.tmp"), into.join("started.txt")).unwrap();
         let mut msg = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if msg.message == WM_TIMER {
-                for f in data.iter().flat_map(|d| std::fs::read_dir(d.join("hosted"))).flatten().flatten() {
-                    if f.path().extension().is_some_and(|e| e == "json") && std::fs::remove_file(f.path()).is_ok() {
+                for f in std::fs::read_dir(data.as_ref().map_or(beside.clone(), |d| d.join("hosted"))).into_iter().flatten().flatten() {
+                    if f.file_name().to_string_lossy().starts_with("cmd-") && std::fs::remove_file(f.path()).is_ok() {
                         PostQuitMessage(0);
                     }
                 }
