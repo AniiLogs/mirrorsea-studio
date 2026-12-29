@@ -74,6 +74,9 @@ fn main() {
         log(&data, &format!("the old version isn't back yet: {}: {}", p.code, p.detail)); // the next install or start tries again
     }
     let mut it = Launcher { data, plugin, alogs, problem: app.as_ref().err().cloned(), app, opened: None, in_job: false, installing: None, damaged: false, last: String::new() };
+    if it.studio().1 {
+        it.problem = None; // nothing to install, so it doesn't matter yet that this version can't
+    }
     it.look_for_damage();
     if it.settings().open_on_start {
         it.open();

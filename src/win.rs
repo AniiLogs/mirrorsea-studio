@@ -131,9 +131,13 @@ pub fn setup_folder() -> Option<PathBuf> {
     if cfg!(feature = "trial") {
         return std::env::var_os("TRIAL_SETUP_FOLDER").map(PathBuf::from);
     }
+    install_location(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MirrorseaStudio")
+}
+
+fn install_location(key: &str) -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     let mut size = size_of_val(&buf) as u32;
-    let (key, value) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MirrorseaStudio"), wide("InstallLocation"));
+    let (key, value) = (wide(key), wide("InstallLocation"));
     let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut size) };
     let dir = text(&buf);
     (ok == 0 && !dir.is_empty()).then(|| dir.into())
@@ -148,4 +152,22 @@ pub fn free_space(dir: &Path) -> Option<u64> {
 /// Opens a web address in the player's browser.
 pub fn open_web(url: &str) {
     unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::System::Registry::{REG_SZ, RegDeleteTreeW, RegSetKeyValueW};
+
+    /// An entry as the maker's installer writes it, under a key of this test's own.
+    #[test]
+    fn the_folder_from_the_installers_entry() {
+        let key = format!(r"Software\mirrorsea-launcher-test-{}", std::process::id());
+        assert_eq!(install_location(&key), None);
+        let (name, value, dir) = (wide(&key), wide("InstallLocation"), wide(r"D:\Spiele & Größe\Mirrorsea Studio"));
+        let set = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, name.as_ptr(), value.as_ptr(), REG_SZ, dir.as_ptr().cast(), size_of_val(&dir[..]) as u32) };
+        let found = install_location(&key);
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, name.as_ptr()) };
+        assert_eq!((set, found), (0, Some(PathBuf::from(r"D:\Spiele & Größe\Mirrorsea Studio"))));
+    }
 }

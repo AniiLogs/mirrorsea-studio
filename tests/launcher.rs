@@ -188,6 +188,32 @@ fn a_copy_of_the_players_own() {
     assert!(own.join("MirrorseaStudio.exe").exists());
 }
 
+/// A plug-in whose app.json isn't complete can't install, and says so; a copy of the player's own opens all the same.
+#[test]
+fn an_own_copy_opens_though_nothing_can_be_installed() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = Folder::new("incomplete");
+    let mut r = Release::new("1.0.2", &stand_in(), &[], 1000);
+    r.app.files.clear();
+    let mut a = Alogs::start(&dir.0, &r, std::process::id());
+    a.until("said", |s| s["problem"]["code"] == "app_info" && s["studio"]["found"] == false);
+    a.quit();
+    drop(a);
+    let own = dir.0.join("own");
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("MirrorseaStudio.exe"), stand_in()).unwrap();
+    fs::write(own.join("version.json"), r#"{"version": "1.0.1", "build": 1}"#).unwrap();
+    let mut a = Alogs::start(&dir.0, &r, std::process::id());
+    let s = a.until("found", |s| s["studio"]["found"] == true);
+    assert_eq!((&s["problem"], &s["offer"], &s["studio"]["version"]), (&Value::Null, &Value::Null, &json!("1.0.1")));
+    a.command(json!({"command": "open"}));
+    let pid = a.until("open", running)["studio"]["pid"].as_u64().unwrap() as u32;
+    started(&own);
+    a.command(json!({"command": "close"}));
+    a.until("closed", |s| !running(s));
+    ended(pid);
+}
+
 /// aLogs goes, or stops the plug-in in the middle of a download: the launcher is gone at once, the app stays open (unless
 /// the settings say otherwise), and the download goes on the next time.
 #[test]
