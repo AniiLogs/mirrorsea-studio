@@ -52,6 +52,11 @@ impl Shared {
         self.stop.store(true, Relaxed);
     }
 
+    /// Whether it was asked to stop: a connection that hangs notices it only after some seconds.
+    pub fn stopping(&self) -> bool {
+        self.stop.load(Relaxed)
+    }
+
     /// Waits (at most `limit`) until no folder is being renamed, and keeps the next rename from starting.
     pub fn stop_between_renames(&self, limit: Duration) {
         self.stop();
@@ -87,16 +92,41 @@ pub fn downloaded(data: &Path, app: &AppInfo) -> u64 {
     fs::metadata(part_file(data, app)).map(|m| m.len()).unwrap_or(0)
 }
 
-/// After a start: puts back the old version when the last run ended between the two renames, and clears what is left over.
-pub fn recover(data: &Path) {
-    let (app, old, new) = (data.join("app"), data.join("app.old"), data.join("app.new"));
-    if !app.exists() && old.exists() {
-        let _ = fs::rename(&old, &app);
+/// Lies in the data folder from just before `app` becomes `app.old` until the new version is checked in its place: with
+/// it, `app.old` is the version that worked; without it, `app.old` is only left over.
+const UNPROVEN: &str = "app.unproven";
+
+/// After an install, and before anything else when one was interrupted: keeps the new version when it is whole, puts the
+/// old one back when it isn't, and clears what is left over. `app.old` is only deleted when `app` is good.
+pub fn settle(data: &Path, info: Option<&AppInfo>, patience: Duration) -> Result<(), Problem> {
+    let (app, old, new, mark) = (data.join("app"), data.join("app.old"), data.join("app.new"), data.join(UNPROVEN));
+    let whole = info.is_some_and(|i| wrong_files(&app, i) == 0 && read_version(&app.join(STUDIO_EXE)).version == i.version);
+    if old.exists() && !(app.exists() && (whole || !mark.exists())) {
+        // an antivirus program may hold a file for a moment
+        let start = Instant::now();
+        while let Err(p) = put_back(&app, &old, &new) {
+            if start.elapsed() >= patience {
+                return Err(p);
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
-    if app.exists() {
-        let _ = fs::remove_dir_all(&old);
+    // the mark first: `app.old` must never lie there half deleted and count as the good one
+    match fs::remove_file(&mark) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Ok(()),
+        _ => {}
     }
+    let _ = fs::remove_dir_all(&old);
     let _ = fs::remove_dir_all(&new);
+    Ok(())
+}
+
+fn put_back(app: &Path, old: &Path, new: &Path) -> Result<(), Problem> {
+    if app.exists() {
+        remove(new)?;
+        fs::rename(app, new).map_err(|e| busy("app", &e))?;
+    }
+    fs::rename(old, app).map_err(|e| busy("app.old", &e))
 }
 
 /// How many of the version's files are missing or have another size in `dir`.
@@ -107,6 +137,7 @@ pub fn wrong_files(dir: &Path, app: &AppInfo) -> usize {
 impl Install<'_> {
     pub fn run(&self) -> Result<(), Problem> {
         let new = self.data.join("app.new");
+        settle(self.data, Some(self.app), self.patience)?;
         self.room()?;
         let zip = self.fetch()?;
         remove(&new)?;
@@ -121,7 +152,6 @@ impl Install<'_> {
             return out;
         }
         let _ = fs::remove_dir_all(self.data.join("download"));
-        let _ = fs::remove_dir_all(self.data.join("app.old"));
         Ok(())
     }
 
@@ -245,50 +275,49 @@ impl Install<'_> {
     }
 
     fn swap(&self, new: &Path) -> Result<(), Problem> {
-        let (app, old) = (self.data.join("app"), self.data.join("app.old"));
+        let app = self.data.join("app");
         // files of a program that has just ended stay locked for a moment (antivirus programs look at them)
         let start = Instant::now();
-        let had = loop {
-            let _between = lock(&self.shared.swapping);
-            self.shared.at("swap", 0, 0)?;
-            match rename_both(&app, &old, new) {
-                Ok(had) => break had,
-                Err(p) if start.elapsed() > self.patience => return Err(p),
-                Err(_) => {}
+        loop {
+            let between = lock(&self.shared.swapping);
+            let tried = self.shared.at("swap", 0, 0).and_then(|()| rename_both(self.data, new));
+            drop(between);
+            match tried {
+                Ok(()) => break,
+                Err(p) if p.code == STOPPED || start.elapsed() > self.patience => {
+                    settle(self.data, None, self.patience)?;
+                    return Err(p);
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(250)),
             }
-            drop(_between);
-            std::thread::sleep(Duration::from_millis(250));
-        };
+        }
         // an antivirus program may take a file away the moment it lies in its place
         std::thread::sleep(Duration::from_millis(300));
-        let _between = lock(&self.shared.swapping);
         let wrong = wrong_files(&app, self.app);
-        if wrong == 0 && read_version(&app.join(STUDIO_EXE)).version == self.app.version {
-            return Ok(());
+        let good = wrong == 0 && read_version(&app.join(STUDIO_EXE)).version == self.app.version;
+        if !good {
+            (self.log)(&format!("{wrong} files are gone after the swap: back to the old version"));
+            if !self.data.join("app.old").exists() {
+                let _ = fs::rename(&app, new); // a first install: back to none
+            }
         }
-        (self.log)(&format!("{wrong} files are gone after the swap: back to the old version"));
-        let _ = fs::rename(&app, new).or_else(|_| fs::remove_dir_all(&app));
-        if had {
-            fs::rename(&old, &app).map_err(|e| file_problem("app.old", &e))?;
-        }
-        Err(problem("blocked", format!("{wrong} files were taken away")))
+        settle(self.data, Some(self.app), self.patience)?;
+        if good { Ok(()) } else { Err(problem("blocked", format!("{wrong} files were taken away"))) }
     }
 }
 
-/// `app` -> `old`, `new` -> `app`; the first one undone when the second fails. Whether there was an `app`.
-fn rename_both(app: &Path, old: &Path, new: &Path) -> Result<bool, Problem> {
-    let had = app.exists();
-    if had {
-        remove(old)?;
-        fs::rename(app, old).map_err(|e| busy("app", &e))?;
+/// `app` -> `app.old`, `new` -> `app`; the first one undone when the second fails.
+fn rename_both(data: &Path, new: &Path) -> Result<(), Problem> {
+    let (app, old) = (data.join("app"), data.join("app.old"));
+    if app.exists() {
+        remove(&old)?;
+        fs::write(data.join(UNPROVEN), "").map_err(|e| file_problem(UNPROVEN, &e))?;
+        fs::rename(&app, &old).map_err(|e| busy("app", &e))?;
     }
-    if let Err(e) = fs::rename(new, app) {
-        if had {
-            fs::rename(old, app).map_err(|e| file_problem("app.old", &e))?;
-        }
-        return Err(busy("app.new", &e));
-    }
-    Ok(had)
+    fs::rename(new, &app).map_err(|e| {
+        let _ = fs::rename(&old, &app); // (not possible: the next try goes on from here, or `settle` puts it back)
+        busy("app.new", &e)
+    })
 }
 
 /// Windows says "access denied" when a folder can't be renamed because something in it is open.
@@ -362,6 +391,8 @@ pub fn unpack(zip: &Path, dest: &Path, app: &AppInfo, at: &dyn Fn(u64, u64) -> R
         if size != *wants || hex(&hash.finalize()) != *sha256 {
             return Err(bad(format!("{name} isn't the file in the list")));
         }
+        // on the drive for good before it counts as whole: after a power cut only its size would be right
+        out.sync_all().map_err(|e| file_problem(&name, &e))?;
     }
     // written whole, and gone or cut again: that is an antivirus program
     match wrong_files(dest, app) {

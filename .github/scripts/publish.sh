@@ -8,7 +8,7 @@ IFS=$'\t' read -r draft commit assets < <(gh release view "$tag" --json isDraft,
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$tag names no commit but '$commit'"; exit 1; }
 git fetch -q origin main "$commit"
 # what was put on main since the draft was made isn't in its zip
-git merge-base --is-ancestor origin/main "$commit" || { echo "::error::main has moved since this draft was made: run \"New app version\" (or raise plugin.json's version), then publish the new draft"; exit 1; }
+git merge-base --is-ancestor origin/main "$commit" || { echo "::error::main has moved since this draft was made: run \"New app version\" for an app version main doesn't have yet, else \"Build\" on main, then publish the new draft"; exit 1; }
 git push origin "$commit:refs/heads/main"
 gh release edit "$tag" --draft=false --latest
 echo "Published $tag." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

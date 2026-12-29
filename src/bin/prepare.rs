@@ -126,7 +126,8 @@ fn section<'a>(log: &'a str, version: &str) -> Option<&'a str> {
 }
 
 /// Our patch notes with the maker's of every version after `from`, up to `to`, on top; the newest under the plug-in's
-/// own number.
+/// own number. A number of theirs that a release of ours has already (a repair of the plug-in) can't head a second
+/// section: those notes go under the newest.
 fn changelog(ours: &str, theirs: &str, from: &str, to: &str, plugin: &str) -> Result<String, String> {
     if from == to {
         return Ok(ours.into());
@@ -134,13 +135,19 @@ fn changelog(ours: &str, theirs: &str, from: &str, to: &str, plugin: &str) -> Re
     if section(theirs, to).is_none() {
         return Err(format!("the maker's CHANGELOG.md has no patch notes for {to}"));
     }
-    let mut new = String::new();
+    let (mut new, mut taken) = (String::new(), String::new());
+    let mine: Vec<&str> = sections(ours).into_iter().map(|(v, _)| v).collect();
     for (v, part) in sections(theirs) {
-        if newer(v, from) && !newer(v, to) {
-            let part = if v == to { part.replacen(to, plugin, 1) } else { part.into() };
-            new += &format!("{}\n\n", part.trim_end());
+        if v != to && newer(v, from) && !newer(v, to) {
+            if mine.contains(&v) {
+                taken += &format!("{}\n\n", part.split_once('\n').map_or("", |(_, text)| text).trim());
+            } else {
+                new += &format!("{}\n\n", part.trim_end());
+            }
         }
     }
+    let newest = sections(theirs).into_iter().find(|(v, _)| *v == to).map_or("", |(_, part)| part);
+    new = format!("{}\n\n{taken}{new}", newest.replacen(to, plugin, 1).trim_end());
     let at = sections(ours).first().map_or(ours.len(), |(_, first)| first.as_ptr() as usize - ours.as_ptr() as usize);
     Ok(format!("{}{new}{}", &ours[..at], &ours[at..]))
 }
@@ -209,6 +216,8 @@ mod tests {
         let new = changelog(ours, theirs, "1.0.5", "1.0.9", "1.0.10").unwrap();
         assert_eq!(new, "# Notes\n\nHead.\n\n## 1.0.10\n\n- nine\n\n## 1.0.7\n- seven\n\n## 1.0.5\n\n- ours\n\n## 1.0.1\n\n- old\n");
         assert_eq!(section(&new, "1.0.7"), Some("- seven"));
+        let new = changelog(&ours.replace("1.0.5", "1.0.7"), theirs, "1.0.5", "1.0.9", "1.0.9").unwrap();
+        assert_eq!((section(&new, "1.0.9"), new.matches("## 1.0.7").count(), section(&new, "1.0.7")), (Some("- nine\n\n- seven"), 1, Some("- ours")));
         assert!(section(&new, "1.0").is_none() && changelog(ours, theirs, "1.0.5", "1.0.8", "1.0.8").is_err());
     }
 }

@@ -11,7 +11,7 @@ name: New app version
 on:
   schedule:
     - cron: "23 */3 * * *"
-  workflow_dispatch:   # by hand: prepares it again even if it is there already
+  workflow_dispatch:   # by hand: makes the branch and the draft again even if they are there
 
 env:
   # THE SWITCH. "false": every new version waits as a draft for the owner's OK. "true": it is published by itself, to
@@ -28,12 +28,16 @@ concurrency: new-app-version
 jobs:
   look:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only to see drafts; nothing is written here
     outputs:
       new: ${{ steps.look.outputs.new }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: main, fetch-depth: 0 }
       - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           curl -fsSL --retry 3 -o theirs.json "$MAKER/releases/latest/download/mirrorsea-studio.json"
           version=$(jq -r .version theirs.json)
@@ -43,7 +47,9 @@ jobs:
           if [ "$(jq -r .version app.json)" = "$version" ] && [ "$(jq '.files | length' app.json)" -gt 0 ]; then
             new=false; why="app.json names it already"
           elif [ "$GITHUB_EVENT_NAME" = schedule ] && git merge-base --is-ancestor origin/main "origin/$BRANCH" 2> /dev/null \
-            && [ "$(git show "origin/$BRANCH:app.json" | jq -r .version)" = "$version" ]; then
+            && [ "$(git show "origin/$BRANCH:app.json" | jq -r .version)" = "$version" ] \
+            && gh release view "v$(git show "origin/$BRANCH:plugin.json" | jq -r .version)" > /dev/null 2>&1; then
+            # (the branch without its draft: the last run failed on the way, so once more)
             new=false; why="prepared already, waiting for the owner"
           fi
           echo "new=$new" >> "$GITHUB_OUTPUT"

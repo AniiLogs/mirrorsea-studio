@@ -22,8 +22,9 @@ Abzu's releases.
   player makes; no install or update touches it), `download`, `launcher.log`, `hosted` (its status, for the page).
 - **Sends** nothing. What the studio itself reads and writes: README.md.
 - An update: download (it goes on where it stopped), check size and sha256, unpack to `app.new` and compare each file,
-  ask the studio to close and wait until it has, `app` to `app.old`, `app.new` to `app`. If anything fails, the old
-  version is back in its place. The studio is never ended by force.
+  ask the studio to close and wait until it has, `app` to `app.old`, `app.new` to `app`, check again. If anything fails,
+  the old version is back in its place, at the latest at the next start: until the new one is checked, the file
+  `app.unproven` says that `app.old` is the good one. The studio is never ended by force.
 - A copy the player installed is used as it is, and never changed. A second one beside it only when they ask for it.
 
 It takes the commands `open`, `close`, `install` (`"beside": true`: although there is a copy of the player's own),
@@ -44,7 +45,11 @@ isn't higher.
    and publishes the draft. Every player's aLogs offers it within about 15 minutes.
 3. On the page, "Update available" then offers the app's new version.
 
-A push to `main` with a version that has no release makes a draft the same way.
+A push to `main` with a version that isn't published makes a draft the same way, in place of an earlier one.
+
+A release's tag must be new here. This fork came with Abzu's tags `v1.0.1871` and `v1.0.1955`, which name commits without
+our files: before the plug-in's 1.0.1955 can be drafted, `v1.0.1955` has to be deleted in this repository. Don't push
+Abzu's tags here (`git push --tags`).
 
 GitHub turns schedules off in forks: enable "New app version" once under Actions, and again if GitHub turns it off after
 60 days without a change here.

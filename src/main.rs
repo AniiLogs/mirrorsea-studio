@@ -69,8 +69,10 @@ fn main() {
         Some(Ok(p)) => p,
         None => None,
     };
-    install::recover(&data);
     let app = AppInfo::load(&plugin.join("app.json")).map(Arc::new);
+    if let Err(p) = install::settle(&data, app.as_deref().ok(), Duration::from_secs(1)) {
+        log(&data, &format!("the old version isn't back yet: {}: {}", p.code, p.detail)); // the next install or start tries again
+    }
     let mut it = Launcher { data, plugin, alogs, problem: app.as_ref().err().cloned(), app, opened: None, in_job: false, installing: None, damaged: false, last: String::new() };
     it.look_for_damage();
     if it.settings().open_on_start {
@@ -262,6 +264,7 @@ impl Launcher {
         match thread.join() {
             Ok(Ok(())) => {
                 self.last = "installed Mirrorsea Studio".into();
+                self.problem = None; // of an "open" while it was under way
                 self.log("installed");
             }
             Ok(Err(p)) if p.code == STOPPED => self.log(&format!("install stopped ({})", p.detail)),
@@ -308,7 +311,7 @@ impl Launcher {
             "offer": app.and_then(|a| status::offer(&place, found, &version, self.damaged, a)),
             "job": self.installing.as_ref().map(|(shared, _)| {
                 let p = shared.progress();
-                json!({"step": p.step, "done": p.done, "total": p.total})
+                json!({"step": p.step, "done": p.done, "total": p.total, "stopping": shared.stopping()})
             }),
             "problem": self.problem.as_ref().map(|p| json!({"code": p.code, "detail": p.detail})),
             "data": self.data.to_string_lossy(),

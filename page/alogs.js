@@ -98,13 +98,13 @@ if (document.getElementById("app")) (() => {
     }
     $("app-bar").hidden = !st.job?.total;
     if (st.job) {
-      const [title, text] = (STEPS[st.job.step] || STEPS.swap)(st.job);
+      const [title, text] = st.job.stopping ? ["Stopping", "What is downloaded already is kept."] : (STEPS[st.job.step] || STEPS.swap)(st.job);
       $("app-title").textContent = title;
       $("app-text").textContent = text;
       if (st.job.total) { $("app-bar").max = st.job.total; $("app-bar").value = st.job.done; }
-      $("app-note").textContent = st.job.step === "download" ? "You can look at other pages of aLogs. After a minute away from this one the download pauses, and goes on when you come back and press Continue." : "";
+      $("app-note").textContent = st.job.step === "download" && !st.job.stopping ? "You can look at other pages of aLogs. After a minute away from this one the download pauses, and goes on when you come back and press Continue." : "";
       button("app-main", null);
-      button("app-second", st.job.step === "swap" ? null : ["Stop", { command: "stop" }]);
+      button("app-second", st.job.step === "swap" || st.job.stopping ? null : ["Stop", { command: "stop" }]);
       return;
     }
     $("app-title").textContent = offer?.title || "";

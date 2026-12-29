@@ -4,7 +4,7 @@
 mod common;
 use common::*;
 use mirrorsea::app_info::STUDIO_EXE;
-use mirrorsea::install::{Install, Shared, downloaded, recover, wrong_files};
+use mirrorsea::install::{Install, Shared, downloaded, settle, wrong_files};
 use mirrorsea::places::read_version;
 use mirrorsea::problem::Problem;
 use std::fs;
@@ -31,7 +31,13 @@ fn has(data: &Path, r: &Release) {
     assert_eq!(read_version(&data.join("app").join(STUDIO_EXE)).version, r.app.version);
     assert_eq!(wrong_files(&data.join("app"), &r.app), 0);
     assert_eq!(everything(&data.join("app")).len(), r.app.files.len());
-    assert!(!data.join("app.old").exists() && !data.join("app.new").exists());
+    assert!(["app.old", "app.new", "app.unproven"].iter().all(|n| !data.join(n).exists()));
+}
+
+/// Open so that others may only read it.
+fn hold(file: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    fs::OpenOptions::new().read(true).share_mode(1).open(file).unwrap()
 }
 
 #[test]
@@ -128,10 +134,9 @@ fn a_failed_update_keeps_the_old_version() {
 /// A file of the old version is still open: it waits a while, then says so, and the old version stays.
 #[test]
 fn a_folder_in_use_is_not_replaced() {
-    use std::os::windows::fs::OpenOptionsExt;
     let (dir, old, new) = (Folder::new("in-use"), release("1.0.1"), release("1.0.2"));
     install(&dir.0, &old).unwrap();
-    let held = fs::OpenOptions::new().read(true).share_mode(1).open(dir.0.join("app").join(STUDIO_EXE)).unwrap();
+    let held = hold(&dir.0.join("app").join(STUDIO_EXE));
     assert_eq!(install(&dir.0, &new), Err("in_use"));
     has(&dir.0, &old);
     drop(held);
@@ -141,12 +146,77 @@ fn a_folder_in_use_is_not_replaced() {
     assert_eq!(new.asked.load(Relaxed), asked, "the checked download is still there: not loaded twice");
 }
 
+/// The launcher ended somewhere in the swap (a crash, a power cut, aLogs closed): the next start leaves one whole version.
 #[test]
-fn a_start_after_a_break_between_the_two_renames() {
-    let (dir, old) = (Folder::new("recover"), release("1.0.1"));
+fn a_start_after_a_break_in_the_swap() {
+    let (dir, old, new) = (Folder::new("settle"), release("1.0.1"), release("1.0.2"));
+    let (app, was, mark) = (dir.0.join("app"), dir.0.join("app.old"), dir.0.join("app.unproven"));
+    let start = |knows: Option<&Release>| settle(&dir.0, knows.map(|r| &r.app), Duration::from_millis(300)).map_err(|p| p.code);
+    // the state just after both renames
+    let swapped = || {
+        let _ = fs::remove_dir_all(&app);
+        install(&dir.0, &old).unwrap();
+        fs::rename(&app, &was).unwrap();
+        install(&dir.0, &new).unwrap(); // (puts the old one back first, then updates)
+        has(&dir.0, &new);
+        let other = Folder::new("settle-old");
+        install(&other.0, &old).unwrap();
+        fs::rename(other.0.join("app"), &was).unwrap();
+        fs::write(&mark, "").unwrap();
+    };
+
+    // between the two renames
+    swapped();
+    fs::rename(&app, dir.0.join("app.new")).unwrap();
+    start(Some(&new)).unwrap();
+    has(&dir.0, &old);
+    // after them: whole, so it stays
+    swapped();
+    start(Some(&new)).unwrap();
+    has(&dir.0, &new);
+    // after them, with a file taken away, or with nothing to compare it with
+    swapped();
+    fs::remove_file(app.join(STUDIO_EXE)).unwrap();
+    start(Some(&new)).unwrap();
+    has(&dir.0, &old);
+    swapped();
+    start(None).unwrap();
+    has(&dir.0, &old);
+    // a file held open: nothing is deleted, the next start or install goes on
+    swapped();
+    fs::remove_file(app.join("version.json")).unwrap();
+    let held = hold(&app.join(STUDIO_EXE));
+    assert_eq!(start(Some(&new)), Err("in_use"));
+    assert_eq!(install(&dir.0, &new), Err("in_use"));
+    assert_eq!(wrong_files(&was, &old.app), 0);
+    drop(held);
+    start(Some(&new)).unwrap();
+    has(&dir.0, &old);
+    // checked, only the old one not deleted yet: it stays gone although the plug-in names another version by now
+    swapped();
+    fs::remove_file(&mark).unwrap();
+    fs::remove_file(was.join(STUDIO_EXE)).unwrap();
+    start(Some(&release("1.0.3"))).unwrap();
+    has(&dir.0, &new);
+}
+
+/// An antivirus program takes a file of the new version away right after the swap, and holds another one for a while.
+#[test]
+fn a_file_taken_away_after_the_swap() {
+    let (dir, old, new) = (Folder::new("taken"), release("1.0.1"), release("1.0.2"));
     install(&dir.0, &old).unwrap();
-    fs::rename(dir.0.join("app"), dir.0.join("app.old")).unwrap();
-    fs::create_dir_all(dir.0.join("app.new")).unwrap();
-    recover(&dir.0);
+    let app = dir.0.join("app");
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while read_version(&app.join(STUDIO_EXE)).version != new.app.version {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let held = hold(&app.join("MirrorseaStudio_Data/level0"));
+            fs::remove_file(app.join(STUDIO_EXE)).unwrap();
+            std::thread::sleep(Duration::from_millis(700));
+            drop(held);
+        });
+        assert_eq!(install(&dir.0, &new), Err("blocked"));
+    });
     has(&dir.0, &old);
 }

@@ -128,8 +128,13 @@ fn install_open_update_while_open_close() {
     fs::remove_file(a.data.join("app/MirrorseaStudio_Data/level0")).unwrap();
     a.command(json!({"command": "open"}));
     a.until("damaged", |s| s["problem"]["code"] == "damaged" && s["offer"] == "repair");
+    new.way(Way::Slow(200_000));
     a.command(json!({"command": "install"}));
-    a.until("repaired", |s| s["offer"].is_null() && s["job"].is_null());
+    a.until("loading", |s| s["job"]["step"] == "download");
+    a.command(json!({"command": "open"})); // too early: said, and forgotten once it is repaired
+    a.until("still damaged", |s| s["problem"]["code"] == "damaged" && !s["job"].is_null());
+    let s = a.until("repaired", |s| s["offer"].is_null() && s["job"].is_null());
+    assert_eq!(s["problem"], Value::Null);
     a.command(json!({"command": "open"}));
     a.until("open again", running);
     a.command(json!({"command": "close"}));
