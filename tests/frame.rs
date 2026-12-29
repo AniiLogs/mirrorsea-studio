@@ -184,6 +184,13 @@ impl Alogs {
         fs::read_to_string(self.data.join("launcher.log")).unwrap_or_default()
     }
 
+    /// What the app was started with, once its window is there.
+    fn started(&self) -> String {
+        let file = self.data.join("studio/started.txt");
+        until("started", || file.exists());
+        fs::read_to_string(file).unwrap()
+    }
+
     /// Where the studio belongs on the screen.
     fn right(&self) -> [i32; 4] {
         unsafe {
@@ -246,7 +253,7 @@ fn on_a_desktop_inside() {
     until("in its place", || fits(&a));
     let above = |a: &Alogs| unsafe { GetWindow(a.window, GW_HWNDPREV) } == frame_window();
     assert!(above(&a), "right above aLogs");
-    assert!(fs::read_to_string(a.data.join("studio/started.txt")).unwrap().contains("-parentHWND"));
+    assert!(a.started().contains("-parentHWND"));
 
     let hang = |a: &Alogs, ms: u32| {
         fs::write(a.data.join("studio/hang.txt"), ms.to_string()).unwrap();
@@ -334,7 +341,7 @@ fn on_a_desktop_not_inside() {
     a.page(true, true);
     let s = a.until("in its own", |s| s["studio"]["running"] == true && s["problem"]["code"] == "inside_failed");
     assert_eq!(s["inside"], Value::Null);
-    assert!(frame_window().is_null() && !fs::read_to_string(a.data.join("studio/started.txt")).unwrap().contains("-parentHWND"));
+    assert!(frame_window().is_null() && !a.started().contains("-parentHWND"));
     drop(a);
     // it doesn't care for the switch: left as it is
     let mut a = Alogs::new("own", &[("own-window.txt", "")]);
