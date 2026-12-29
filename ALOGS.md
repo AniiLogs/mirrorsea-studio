@@ -37,18 +37,24 @@ The studio shows inside aLogs, over the plug-in's page; "in a window of its own"
   studio that hangs would freeze aLogs, and closing aLogs would destroy its window before it can save.
 - It follows aLogs by itself: moved, resized, minimised, in the tray. When aLogs ends, it asks the studio to close; if that
   takes longer, the frame becomes an ordinary window, so a question can be answered.
-- It stays as long as the studio runs, also when the launcher stops (a minute after the page is left). When the launcher
-  stops while the page is open (the plug-in is switched off), the studio is asked to close after a minute without one.
-- **The page says where** (`page/alogs.js`): the command `place` with `shown`, `at` (its corner in aLogs' window, measured
-  with each movement of the mouse over it), `size` and `top` (the bar above the studio), in pixels of the screen. That
-  another page of aLogs was opened it only notices because nothing is drawn any more, after about 0.4 s.
+- It stays as long as the studio runs, also when the launcher stops (a minute after the page is left). The studio is asked
+  to close when the launcher is gone for a minute although the page is open, and when the plug-in is switched off or
+  unloaded (aLogs' `settings.json`).
+- **Nothing that ends the launcher ends the studio.** aLogs and its installer end a plug-in with every program it started, so
+  the launcher starts others through a second copy of itself that is gone at once (`--start`).
+- The frame's window and the studio's share their input, so only the frame's own thread moves and hides it, and only the
+  other thread asks the studio for something. Otherwise a studio that hangs would keep it from being hidden.
+- **The page says where** (`page/alogs.js`): the command `place` with `shown`, `size` and `top` (the bar above the studio) in
+  pixels of the screen, `scale` (how many of them one of the page's units has: Windows' scaling times aLogs' own zoom), and
+  `mouse` with `on_page`, the mouse in aLogs' window and in the page, which together say where the page lies. That another
+  page of aLogs was opened it only notices because nothing is drawn any more, after about 0.4 s.
 - Whatever aLogs draws over the page itself (a dialog) lies under the studio.
 
 ## Commands and status
 
 It takes the commands `open`, `close`, `install` (`"beside": true`: although there is a copy of the player's own),
 `stop` (an install), `maker` (opens Abzu's releases in the browser) and `quit`. `hosted\status.json` is the Go launcher's,
-with `app`, `offer`, `job`, `problem` and `inside` ("starting", "inside", "hangs" or null) added (`src/main.rs`, `status`).
+with `app`, `offer`, `job`, `problem` and `inside` ("starting", "inside", "hangs", "closing", "alone" or null) added (`src/main.rs`, `status`).
 
 ## Versions
 

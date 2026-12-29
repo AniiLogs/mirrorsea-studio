@@ -120,15 +120,16 @@ if (document.getElementById("app")) (() => {
   let wanted = true;       // the player looks at the studio, not at this page
   let inside = null;       // what the launcher says: "starting", "inside", "hangs", or not inside
   let since = 0;           // when it started
-  let corner = null;       // this page's corner in aLogs' window, in pixels of the screen, and
-  let measured = false;    // whether that is from after the last change of size
+  let mouse = null;        // the mouse in aLogs' window and in this page: together they say where this page lies
+  let known = false;       // that was told once
+  let measured = false;    // and once more after the last change of size
   let told = "";
   let live = true;         // this page is on the screen, not another one of aLogs
 
   const px = (v) => Math.round(v * devicePixelRatio);
   function tellPlace(again) {
     const shown = !!inside && wanted && live;
-    const place = { shown, at: measured ? corner : null, size: [px(innerWidth), px(innerHeight)], top: px($("stage").getBoundingClientRect().top) };
+    const place = { shown, ...mouse, scale: devicePixelRatio, size: [px(innerWidth), px(innerHeight)], top: px($("stage").getBoundingClientRect().top) };
     const now = JSON.stringify(shown ? place : { shown });
     if (now === told && !again) return;
     if (!shown && !told) return;   // never shown yet
@@ -136,16 +137,16 @@ if (document.getElementById("app")) (() => {
     alogs.command("place", place).catch(() => { told = "?"; });
   }
   // nobody tells a page inside aLogs where it lies, but every movement of the mouse over it does
-  addEventListener("pointermove", (e) => measure(e));
-  addEventListener("pointerdown", (e) => measure(e), true);
+  addEventListener("pointermove", (e) => { if (!measured) measure(e); });
+  addEventListener("pointerdown", measure, true);
   function measure(e) {
-    const at = [px(e.screenX - e.clientX - screenX), px(e.screenY - e.clientY - screenY)];
-    // (whole numbers divided and multiplied again: a pixel or two up and down is the same place)
-    if (!corner || at.some((v, i) => Math.abs(v - corner[i]) > 3)) corner = at;
-    if (!measured) { measured = true; stage(); }
-    tellPlace();
+    // (aLogs zooms its pages in a large window: the place on the screen doesn't count that, the one in the page does. So
+    // the two go to the launcher as they are)
+    mouse = { mouse: [e.screenX - screenX, e.screenY - screenY], on_page: [e.clientX * devicePixelRatio, e.clientY * devicePixelRatio] };
+    known = measured = true;
+    stage();
   }
-  addEventListener("resize", () => { measured = false; tellPlace(); });
+  addEventListener("resize", () => { mouse = null; measured = false; tellPlace(); });
 
   // Another page of aLogs is opened: this one hears nothing of it, only no picture is drawn any more. The clock is a
   // worker's, since a page nobody sees gets its own timers only once a second.
@@ -153,7 +154,7 @@ if (document.getElementById("app")) (() => {
   function beat() {
     if (!inside || !wanted) { missed = 0; live = true; return; }
     missed = waiting ? missed + 1 : 0;
-    if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; if (!live) { live = true; tellPlace(); } }); }
+    if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; if (!live) { live = true; measured = false; tellPlace(); } }); }
     if (live && missed >= 3) { live = false; tellPlace(); }
   }
   try {
@@ -164,8 +165,9 @@ if (document.getElementById("app")) (() => {
 
   function stage(st) {
     if (st) {
-      if (st.inside && !inside) since = Date.now();
-      inside = st.inside || null;
+      const now = ["starting", "inside", "hangs"].includes(st.inside) ? st.inside : null;
+      if (now && !inside) since = Date.now();
+      inside = now;
       $("in-dot").className = "dot" + (inside === "inside" ? " on" : " warn");
       const version = st.studio.version ? ` ${st.studio.version}` : "";
       $("in-state").textContent = st.job?.step === "close" ? "The update is ready. Mirrorsea Studio saves and closes; if it asks you something, answer it."
@@ -181,7 +183,7 @@ if (document.getElementById("app")) (() => {
     $("in-text").textContent = inside === "starting"
       ? Date.now() - since < 45000 ? "Starting Mirrorsea Studio… The first start takes longer: it copies about 280 MB of the game's shaders."
         : "Still nothing to see? Close Mirrorsea Studio, then tick “in a window of its own” on the page and open it again."
-      : corner ? "" : "Move the mouse over this page once, so aLogs knows where to show Mirrorsea Studio.";
+      : known ? "" : "Move the mouse over this page once, so aLogs knows where to show Mirrorsea Studio.";
     tellPlace();
   }
   $("in-page").onclick = () => { wanted = false; stage(); shown = ""; refresh(); };
@@ -196,8 +198,8 @@ if (document.getElementById("app")) (() => {
     if (st && !launcher) tellPlace(!!told);   // a launcher that has just started knows nothing
     launcher = !!st;
     if (document.activeElement !== $("own")) $("own").checked = !!s.settings?.own_window;
-    // (without a launcher nobody says; the studio itself stays as it is)
-    if (st) stage(st);
+    // (without a launcher nobody says; the studio itself stays as it is, unless the plug-in is off)
+    if (st || !s.running) stage(st || { studio: {} });
     $("ver").textContent = `${s.version}${st ? ` (launcher ${st.launcher})` : ""}`;
     $("dot").className = "dot" + (studio?.running ? " on" : studio && !studio.found ? " warn" : "");
     if (!st) {

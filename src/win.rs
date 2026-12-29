@@ -6,6 +6,7 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
@@ -86,6 +87,27 @@ impl Parent {
     }
 }
 
+/// A program that isn't our child (`main.rs`, `start`), and how it ended.
+pub struct Other(HANDLE);
+
+impl Other {
+    pub fn open(pid: u32) -> Option<Other> {
+        let h = unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        (!h.is_null()).then_some(Other(h))
+    }
+
+    pub fn ended(&self) -> Option<i32> {
+        let mut code = 0;
+        (unsafe { WaitForSingleObject(self.0, 0) } == WAIT_OBJECT_0 && unsafe { GetExitCodeProcess(self.0, &mut code) } != 0).then_some(code as i32)
+    }
+}
+
+impl Drop for Other {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
 /// The visible windows of a process, topmost first.
 fn windows_of(pid: u32) -> Vec<HWND> {
     struct Look {
@@ -129,6 +151,12 @@ pub fn main_window(pid: u32) -> HWND {
         i64::from(r.right - r.left) * i64::from(r.bottom - r.top)
     };
     own.max_by_key(|&h| area(h)).unwrap_or(null_mut())
+}
+
+/// Hidden by Windows although it counts as visible: it is on another virtual desktop.
+pub(crate) fn cloaked(h: HWND) -> bool {
+    let mut cloaked = 0u32;
+    unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), 4) == 0 && cloaked != 0 }
 }
 
 pub(crate) fn size(h: HWND) -> [i32; 2] {

@@ -2,7 +2,7 @@
 //! keyboard, and closes the way the app does: on a `quit` command file in its data folder, or when its window is told
 //! to close. A file `close-after.txt` beside it (milliseconds) makes it take its time, as if it were still saving.
 //! With `-parentHWND` its window is made inside that one, as a Unity program's; `never-inside.txt` beside it makes it end
-//! instead, `own-window.txt` open one of its own all the same. A file `hang.txt` in its data folder (milliseconds): it
+//! instead, `slow-start.txt` (milliseconds) wait before it has a window, `own-window.txt` open one of its own all the same. A file `hang.txt` in its data folder (milliseconds): it
 //! answers nothing for so long.
 #![windows_subsystem = "windows"]
 
@@ -32,7 +32,8 @@ fn main() {
     let after = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let beside = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let data = after("--data").map(PathBuf::from);
-    let slow = std::fs::read_to_string(beside.join("close-after.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    let ms = |name: &str| std::fs::read_to_string(beside.join(name)).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    let slow = ms("close-after.txt");
     let mut parent = after("-parentHWND").and_then(|h| h.parse::<isize>().ok()).unwrap_or(0) as HWND;
     if !parent.is_null() && beside.join("never-inside.txt").exists() {
         return;
@@ -40,6 +41,7 @@ fn main() {
     if beside.join("own-window.txt").exists() {
         parent = null_mut();
     }
+    std::thread::sleep(Duration::from_millis(ms("slow-start.txt")));
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     unsafe {
         let (class, title) = (wide("UnityWndClass"), wide("Mirrorsea Studio (stand-in)"));

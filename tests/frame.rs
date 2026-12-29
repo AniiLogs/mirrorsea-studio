@@ -62,6 +62,11 @@ fn not_inside() {
     elsewhere("on_a_desktop_not_inside");
 }
 
+#[test]
+fn other_ends() {
+    elsewhere("on_a_desktop_other_ends");
+}
+
 /// A window in place of aLogs', on a thread of its own that says how long it was held up.
 struct Alogs {
     dir: Folder,
@@ -118,7 +123,7 @@ impl Alogs {
     fn new(name: &str, beside: &[(&str, &str)]) -> Alogs {
         unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         let dir = Folder::new(name);
-        let (app, plugin, data) = (dir.0.join("data/app"), dir.0.join("plugin"), dir.0.join("data"));
+        let (app, plugin, data) = (dir.0.join("plugin-data/mirrorsea/app"), dir.0.join("plugin"), dir.0.join("plugin-data/mirrorsea"));
         fs::create_dir_all(&app).unwrap();
         fs::create_dir_all(&plugin).unwrap();
         let exe = Path::new(env!("CARGO_BIN_EXE_mirrorsea-launcher"));
@@ -158,7 +163,10 @@ impl Alogs {
     fn page(&mut self, shown: bool, measured: bool) {
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetClientRect(self.window, &mut r) };
-        let place = Place { shown, at: measured.then_some(PAGE), size: [r.right - PAGE[0] - 42, r.bottom - PAGE[1]], top: 60 };
+        let dpi = f64::from(unsafe { GetDpiForWindow(self.window) }) / 96.0;
+        let mouse = PAGE.map(|v| (f64::from(v) + 90.0) / dpi);
+        let size = [r.right - PAGE[0] - 42, r.bottom - PAGE[1]];
+        let place = Place { shown, mouse: measured.then_some(mouse), on_page: [90.0, 90.0], size, top: 60, scale: dpi };
         let mut body = serde_json::to_value(place).unwrap();
         body["command"] = "place".into();
         self.command(body);
@@ -294,6 +302,16 @@ fn on_a_desktop_inside() {
         until("resized back", || fits(&a));
     }
 
+    // everything at once: it hangs, aLogs changes its size, and another page is opened. Hidden while it still hangs
+    hang(&a, 3000);
+    a.does("resize", |h| unsafe { SetWindowPos(h, null_mut(), 0, 0, 1300, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); });
+    a.page(true, false);
+    until("frame resized", || rect(frame_window()) == a.right());
+    a.page(false, false);
+    assert!(until("hidden", || !seen()) < Duration::from_millis(700));
+    a.page(true, true);
+    until("shown again", || fits(&a));
+
     // a click gives the studio the keyboard
     let keyboard = || unsafe {
         let mut g: GUITHREADINFO = std::mem::zeroed();
@@ -368,7 +386,7 @@ fn on_a_desktop_not_inside() {
         };
         let mut f = Command::new(env!("CARGO_BIN_EXE_mirrorsea-launcher")).arg(frame::SWITCH).arg(serde_json::to_string(&order).unwrap()).spawn().unwrap();
         until("inside", || frame::state() == Some("inside"));
-        frame::tell(&Tell::Place(Place { shown: true, at: Some([100, 50]), size: [600, 400], top: 40 }));
+        frame::tell(&Tell::Place(Place { shown: true, mouse: Some([100.0, 50.0]), on_page: [0.0, 0.0], size: [600, 400], top: 40, scale: 1.0 }));
         until("shown", seen);
         fs::write(a.data.join("studio/hang.txt"), "1000").unwrap();
         std::thread::sleep(Duration::from_millis(300));
@@ -380,6 +398,70 @@ fn on_a_desktop_not_inside() {
         until("saved", || a.data.join("studio/saved.txt").exists());
         assert_eq!(f.wait().unwrap().code(), Some(0));
     }
+}
+
+#[test]
+#[ignore = "run by `other_ends`, on a desktop of its own"]
+fn on_a_desktop_other_ends() {
+    let mut a = Alogs::new("ends", &[("close-after.txt", "300")]);
+    let (exe, saved) = (a.data.join("app/MirrorseaStudio.exe"), a.data.join("studio/saved.txt"));
+    let running = |exe: &Path| win::find_studio(exe).is_some_and(|r| r.here);
+    let open = |a: &mut Alogs| {
+        until("no frame", || frame_window().is_null());
+        let _ = fs::remove_file(a.data.join("studio/saved.txt"));
+        a.command(json!({"command": "open"}));
+        a.page(true, true);
+        a.until("inside", |s| s["inside"] == "inside");
+        until("shown", seen);
+    };
+
+    // aLogs' installer ends the launcher with everything it started: the studio isn't among it, and saves
+    open(&mut a);
+    let mut launcher = a.launcher.take().unwrap();
+    Command::new("taskkill").args(["/PID", &launcher.id().to_string(), "/T", "/F"]).output().unwrap();
+    launcher.wait().unwrap();
+    assert!(running(&exe) && !frame_window().is_null());
+    until("saved", || saved.exists());
+
+    // the plug-in is switched off on another page of aLogs: nothing would show the studio any more
+    a.start();
+    open(&mut a);
+    a.page(false, false);
+    until("hidden", || !seen());
+    a.quit();
+    std::thread::sleep(Duration::from_millis(5500));
+    assert!(running(&exe), "still switched on");
+    fs::create_dir_all(a.dir.0.join("meter")).unwrap();
+    fs::write(a.dir.0.join("meter/settings.json"), r#"{"plugins": {"mirrorsea": {"enabled": false}}}"#).unwrap();
+    until("saved", || saved.exists());
+    fs::remove_file(a.dir.0.join("meter/settings.json")).unwrap();
+
+    // it starts itself again, without the switch: a window of its own, and no frame that waits for it
+    a.start();
+    open(&mut a);
+    fs::create_dir_all(a.data.join("studio/hosted")).unwrap();
+    fs::write(a.data.join("studio/hosted/cmd-1.json"), "{}").unwrap();
+    until("ended", || !running(&exe));
+    let mut again = Command::new(&exe).arg("--data").arg(a.data.join("studio")).spawn().unwrap();
+    until("no frame", || frame_window().is_null());
+    let s = a.until("in its own", |s| s["studio"]["running"] == true && s["inside"].is_null());
+    assert_eq!(s["problem"], Value::Null);
+    a.command(json!({"command": "close"}));
+    again.wait().unwrap();
+
+    // closed while it still starts: not opened a second time
+    until("no frame", || frame_window().is_null());
+    let started = a.data.join("studio/started.txt");
+    let _ = fs::remove_file(&started);
+    fs::write(a.data.join("app/slow-start.txt"), "1500").unwrap();
+    a.command(json!({"command": "open"}));
+    a.until("starting", |s| s["inside"] == "starting" && s["studio"]["running"] == true);
+    a.command(json!({"command": "close"}));
+    until("the frame is gone", || started.exists() && !running(&exe) && frame_window().is_null());
+    let _ = fs::remove_file(&started);
+    std::thread::sleep(Duration::from_millis(2500));
+    assert!(!started.exists() && !running(&exe));
+    assert_eq!(a.says()["problem"], Value::Null);
 }
 
 #[test]
