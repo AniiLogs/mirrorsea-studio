@@ -1,0 +1,27 @@
+name: Publish
+
+# The owner's OK: publishes a version's draft release. Every player's aLogs offers it within about 15 minutes, and there
+# is no way to take it back but a newer version (or the owner blocking it in aLogs' list).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The draft's version, for example 1.0.1956
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/publish.sh "$VERSION"

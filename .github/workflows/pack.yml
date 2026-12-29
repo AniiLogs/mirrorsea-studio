@@ -1,0 +1,104 @@
+name: Pack
+
+# The plug-in's zip from one commit: tested, built, checked, and laid out the way aLogs takes it. Used by build.yml and
+# new-app-version.yml; publishes nothing. The app is never in it, and nothing of the maker's is downloaded here.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to pack (this run's own when empty)
+        type: string
+        default: ""
+    outputs:
+      version:
+        value: ${{ jobs.pack.outputs.version }}
+      ready:
+        description: Whether players could install the app with it (app.json's list of files is there)
+        value: ${{ jobs.pack.outputs.ready }}
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      ready: ${{ steps.pack.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Rust
+        run: rustup show active-toolchain || rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+
+      # (the tests install a made-up release from this machine: only a program built with "trial" can)
+      - name: Test
+        run: |
+          cargo test --locked --features trial
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --locked --lib
+
+      - name: Build
+        run: cargo build --release --locked --bins
+
+      # (.cargo/config.toml builds it in; a PC without it could not start the program)
+      - name: The program needs no Visual C++ runtime
+        shell: pwsh
+        run: |
+          if (Select-String -Path target/release/mirrorsea-launcher.exe -Pattern "VCRUNTIME140" -Encoding ascii -Quiet) {
+            throw "mirrorsea-launcher.exe needs VCRUNTIME140.dll"
+          }
+
+      - name: aLogs' plugin-pack
+        run: cargo install --git https://github.com/AniiLogs/aLogs alogs-plugins --bin plugin-pack --root target/tools
+
+      - name: Lay out and pack the plug-in
+        id: pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./target/release/prepare.exe check
+          if ($LASTEXITCODE -ne 0) { throw "app.json, plugin.json and CHANGELOG.md don't belong together" }
+          $ErrorActionPreference = "Continue"
+          ./target/release/prepare.exe check --release
+          $ready = if ($LASTEXITCODE -eq 0) { "true" } else { "false" }
+          $ErrorActionPreference = "Stop"
+          $manifest = Get-Content plugin.json -Raw | ConvertFrom-Json
+          $name = "$($manifest.id)-$($manifest.version).zip"
+          $dir = "target/plugin"
+          if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+          New-Item -ItemType Directory -Force $dir, dist | Out-Null
+          Copy-Item plugin.json, app.json, CHANGELOG.md, $manifest.icon, "target/release/$($manifest.exe)" $dir
+          Copy-Item -Recurse page "$dir/page"
+          ./target/tools/bin/plugin-pack.exe $dir "dist/$name"
+          if ($LASTEXITCODE -ne 0) { throw "plugin-pack failed" }
+          ./target/release/prepare.exe notes | Set-Content -Encoding utf8 dist/notes.md
+          $sha = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLower()
+          "version=$($manifest.version)" >> $env:GITHUB_OUTPUT
+          "ready=$ready" >> $env:GITHUB_OUTPUT
+          "zip=dist/$name" >> $env:GITHUB_OUTPUT
+          "### $($manifest.name) $($manifest.version)`n`n``$name``, sha256 ``$sha``. Ready for a release: $ready" >> $env:GITHUB_STEP_SUMMARY
+
+      # a version Windows' own antivirus takes for something harmful goes nowhere
+      - name: Windows' antivirus
+        shell: pwsh
+        run: ./.github/scripts/antivirus.ps1 -Zip "${{ steps.pack.outputs.zip }}" -Exe mirrorsea-launcher.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: dist/
+          retention-days: 90
+          if-no-files-found: error

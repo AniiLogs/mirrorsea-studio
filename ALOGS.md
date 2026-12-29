@@ -1,0 +1,74 @@
+# Mirrorsea Studio in aLogs
+
+[Mirrorsea Studio](https://github.com/FishboyAbzu/mirrorsea-studio) is made by Abzu, closed source and unsigned. This
+fork is its plug-in for [aLogs](https://github.com/AniiLogs/aLogs): the page in aLogs, and the program behind it that
+installs, updates and opens the studio. **The app is never in this repository or in a release of it.** It comes from
+Abzu's releases.
+
+| | |
+| --- | --- |
+| `app.json` | the one version of the app this version of the plug-in installs: its address, size, sha256, and every file with size and sha256 |
+| `src/` | the launcher (Rust), and `prepare`, which makes and checks a new version |
+| `page/alogs.js`, `page/alogs.css` | installing on the page, and aLogs' theme |
+| `tests/`, `examples/` | a made-up release on this PC, a stand-in for the app, and one for aLogs to look at the page |
+| `launcher/`, `installer/`, the rest of `page/` | Abzu's, kept as they are so changes merge easily. The Go launcher and the installer aren't built here |
+
+## What it does on a player's PC
+
+- **Downloads** only when the player presses Install, Update or Repair, only what `app.json` names, and only from
+  `github.com/FishboyAbzu/mirrorsea-studio/releases`. aLogs checks the plug-in's files against its approved release, so
+  `app.json` is approved with it: nothing that wasn't approved is downloaded or run.
+- **Writes** into its data folder, `%LOCALAPPDATA%\aLogs\plugin-data\mirrorsea`: `app` (the studio), `studio` (what the
+  player makes; no install or update touches it), `download`, `launcher.log`, `hosted` (its status, for the page).
+- **Sends** nothing. What the studio itself reads and writes: README.md.
+- An update: download (it goes on where it stopped), check size and sha256, unpack to `app.new` and compare each file,
+  ask the studio to close and wait until it has, `app` to `app.old`, `app.new` to `app`. If anything fails, the old
+  version is back in its place. The studio is never ended by force.
+- A copy the player installed is used as it is, and never changed. A second one beside it only when they ask for it.
+
+It takes the commands `open`, `close`, `install` (`"beside": true`: although there is a copy of the player's own),
+`stop` (an install), `maker` (opens Abzu's releases in the browser) and `quit`. `hosted\status.json` is the Go launcher's,
+with `app`, `offer`, `job` and `problem` added (`src/main.rs`, `status`).
+
+## Versions
+
+The plug-in has the app's version number. For a repair of the plug-in alone, raise the last number of `plugin.json`'s
+version by one and write a section in `CHANGELOG.md`; the next app version then takes the number after it if its own
+isn't higher.
+
+1. **New app version** (`.github/workflows/new-app-version.yml`) looks at Abzu's releases every three hours. For a new
+   version it writes `app.json`, the version and the patch notes on the branch `new-app-version`, checks the app's zip
+   against its list and with Windows' antivirus, and makes a **draft** release with the plug-in's zip. Its switch
+   `PUBLISH_BY_ITSELF` is off.
+2. The owner says yes. Then **Publish** (Actions › Publish › Run workflow, with the version) moves `main` to that version
+   and publishes the draft. Every player's aLogs offers it within about 15 minutes.
+3. On the page, "Update available" then offers the app's new version.
+
+A push to `main` with a version that has no release makes a draft the same way.
+
+GitHub turns schedules off in forks: enable "New app version" once under Actions, and again if GitHub turns it off after
+60 days without a change here.
+
+## Taking over Abzu's changes
+
+```
+git remote add upstream https://github.com/FishboyAbzu/mirrorsea-studio
+git fetch upstream
+git merge upstream/main
+```
+
+Merge it with a merge commit, not squashed, or Git shows the same changes again the next time. `plugin.json`'s version and
+`CHANGELOG.md` stay ours. If `launcher/` changed, bring the change into `src/` too: places, switches and commands must be
+the same.
+
+## Trying it
+
+```
+cargo test --features trial
+cargo build --features trial --bins --examples
+cargo run --features trial --example alogs
+```
+
+The last one shows the page at http://127.0.0.1:47700/ with the real launcher and a made-up release
+(`examples/alogs.rs` says how to make it fail). `trial` only allows a release on this PC; the program players get is built
+without it.

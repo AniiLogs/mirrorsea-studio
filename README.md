@@ -1,5 +1,7 @@
 # Mirrorsea Studio
 
+> **This is AniiLogs' copy of [Abzu's repository](https://github.com/FishboyAbzu/mirrorsea-studio).** It holds only the plug-in that installs, updates and opens Mirrorsea Studio in aLogs: [ALOGS.md](ALOGS.md). The studio is made by Abzu and always comes from [Abzu's releases](https://github.com/FishboyAbzu/mirrorsea-studio/releases).
+
 A 3D photo studio, character creator and Aniilog for **Aniimo**, made by Abzu. It opens from inside [aLogs](https://github.com/AniiLogs/aLogs), or on its own.
 
 ### [Download the installer](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest/download/mirrorsea-studio-setup.exe)
@@ -29,7 +31,7 @@ For Windows 10 and 11. Aniimo has to be installed on the same PC. [Other ways to
 ## Get it
 
 - **The installer** (the easy way): open [`mirrorsea-studio-setup.exe`](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest/download/mirrorsea-studio-setup.exe). It asks for a folder and makes the shortcuts. For an update open the new one: your characters, poses, designs and photos stay. If you used the zip until now, choose its folder: what you made is in there. To remove it: Windows' Settings, Apps, Mirrorsea Studio.
-- **In aLogs** (0.1.40 or newer): open the page "Mirrorsea Studio" and press its button. It finds the installed app by itself.
+- **In aLogs** (0.1.40 or newer): open the page "Mirrorsea Studio" and press **Install**. It downloads the app from Abzu's releases, checks it, and offers each update there. If you installed the app yourself, it opens that one.
 - **Without the installer**: unpack `mirrorsea-studio-<version>-win64.zip` from the [newest release](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest) anywhere you like and start `MirrorseaStudio.exe`.
 
 You need Windows 10 or 11 (64 bit), Aniimo installed on the same PC, a graphics card with DirectX 11 and 4 GB of memory (8 GB for 4K), and about 500 MB of free space.

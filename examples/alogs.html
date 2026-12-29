@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>aLogs stand-in</title>
+<style>
+body { margin: 0; padding: 26px 34px 0; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; font: 14px/1.5 "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+h1 { margin: 0 0 4px; font-size: 28px; } p { margin: 0 0 8px; color: var(--muted); } iframe { flex: 1; border: 0; }
+</style></head><body><h1>Mirrorsea Studio</h1><p id="about"></p>
+<script>
+const NAMES = ["--bg", "--bg-2", "--panel", "--panel-2", "--line", "--text", "--muted", "--accent", "--accent-2", "--gold", "--coral", "--accent-text", "--gold-text", "--coral-text", "--on-accent"];
+const THEMES = {
+  night: ["dark", "#0b1215 #10242a #121d21 #1a2a2f #315057 #f4f4e9 #9bb5b2 #62d9b3 #2d9d82 #f4bd4f #f48972 #79e5c2 #f4bd4f #f48972 #08110f"],
+  meadow: ["light", "#f8f2d7 #ccebe4 #fffaf0 #f3edd8 #b7d2c7 #24473f #506a62 #4fcda5 #258c76 #f4bd4f #b84c3b #1c756b #8a5a00 #a33d2d #08110f"],
+};
+const ask = new URLSearchParams(location.search);
+const [scheme, list] = THEMES[ask.get("theme")] || THEMES.night;
+const colors = Object.fromEntries(list.split(" ").map((c, i) => [NAMES[i], c]));
+for (const [n, c] of Object.entries(colors)) document.body.style.setProperty(n, c);
+document.documentElement.style.colorScheme = scheme;
+const frame = document.createElement("iframe");
+frame.setAttribute("sandbox", "allow-scripts");
+frame.src = `/plugin/page/${ask.get("page") || "index"}.html`;
+document.body.append(frame);
+fetch("/plugin/plugin.json").then((r) => r.json()).then((p) => (document.getElementById("about").textContent = p.about));
+addEventListener("message", async (e) => {
+  const d = e.data, post = (b) => fetch(`/${d.type}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json());
+  const reply = (b) => e.source.postMessage({ alogs: 1, request: d.request, ok: true, ...b }, "*");
+  if (d.type === "state") reply({ state: { ...await post({}), theme: { scheme, colors } } });
+  if (d.type === "command") reply(await post(d.body));
+  if (d.type === "save") reply({ settings: await post(d.changes) });
+});
+</script></body></html>

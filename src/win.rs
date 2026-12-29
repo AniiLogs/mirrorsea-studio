@@ -1,0 +1,151 @@
+//! What Windows is asked for: running copies of the app, their windows, the installer's entry, free space.
+
+use crate::app_info::STUDIO_EXE;
+use crate::places::same_path;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
+    s.as_ref().encode_wide().chain([0]).collect()
+}
+
+fn text(buf: &[u16]) -> std::ffi::OsString {
+    std::ffi::OsString::from_wide(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())])
+}
+
+/// A running app: the one that lies at `exe` if there is one, else any other copy of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Running {
+    pub pid: u32,
+    /// It is the one at `exe`.
+    pub here: bool,
+}
+
+pub fn find_studio(exe: &Path) -> Option<Running> {
+    let mut other = None;
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
+        let mut more = Process32FirstW(snapshot, &mut e);
+        while more != 0 {
+            if text(&e.szExeFile).eq_ignore_ascii_case(STUDIO_EXE) {
+                let pid = e.th32ProcessID;
+                if image_path(pid).is_some_and(|p| same_path(&p, exe)) {
+                    CloseHandle(snapshot);
+                    return Some(Running { pid, here: true });
+                }
+                other = Some(Running { pid, here: false });
+            }
+            more = Process32NextW(snapshot, &mut e);
+        }
+        CloseHandle(snapshot);
+    }
+    other
+}
+
+fn image_path(pid: u32) -> Option<PathBuf> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 32 * 1024];
+        let mut n = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut n);
+        CloseHandle(h);
+        (ok != 0).then(|| text(&buf[..n as usize]).into())
+    }
+}
+
+/// aLogs' process, opened once: the handle stays its own even if Windows gives the number to another program later.
+pub struct Parent(HANDLE);
+
+impl Parent {
+    /// `Err`: it is gone already.
+    pub fn watch(pid: u32) -> Result<Option<Parent>, ()> {
+        let h = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        if !h.is_null() {
+            return Ok(Some(Parent(h)));
+        }
+        if unsafe { GetLastError() } == ERROR_INVALID_PARAMETER { Err(()) } else { Ok(None) }
+    }
+
+    pub fn gone(&self) -> bool {
+        unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
+    }
+}
+
+/// The visible windows of a process, topmost first.
+fn windows_of(pid: u32) -> Vec<HWND> {
+    struct Look {
+        pid: u32,
+        found: Vec<HWND>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, look: LPARAM) -> i32 {
+        let look = unsafe { &mut *(look as *mut Look) };
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        if pid == look.pid && unsafe { IsWindowVisible(hwnd) } != 0 {
+            look.found.push(hwnd);
+        }
+        1
+    }
+    let mut look = Look { pid, found: Vec::new() };
+    unsafe { EnumWindows(Some(each), &raw mut look as LPARAM) };
+    look.found
+}
+
+/// Brings a running app to the front.
+pub fn focus(pid: u32) {
+    if let Some(&hwnd) = windows_of(pid).first() {
+        unsafe {
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+            }
+            SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+/// What a click on the X of its windows sends. Posted: a window that hangs can't hold us up.
+pub fn close_windows(pid: u32) {
+    for hwnd in windows_of(pid) {
+        unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
+    }
+}
+
+/// Where the player let the maker's installer put the app: its entry in Windows' list of installed programs.
+pub fn setup_folder() -> Option<PathBuf> {
+    // (tests must not find what is installed on the PC they run on)
+    if cfg!(feature = "trial") {
+        return std::env::var_os("TRIAL_SETUP_FOLDER").map(PathBuf::from);
+    }
+    let mut buf = [0u16; 1024];
+    let mut size = size_of_val(&buf) as u32;
+    let (key, value) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MirrorseaStudio"), wide("InstallLocation"));
+    let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut size) };
+    let dir = text(&buf);
+    (ok == 0 && !dir.is_empty()).then(|| dir.into())
+}
+
+/// Bytes free for this player where `dir` lies; `None` when Windows doesn't say.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    let mut free = 0u64;
+    (unsafe { GetDiskFreeSpaceExW(wide(dir).as_ptr(), &mut free, null_mut(), null_mut()) } != 0).then_some(free)
+}
+
+/// Opens a web address in the player's browser.
+pub fn open_web(url: &str) {
+    unsafe { ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(url).as_ptr(), null(), null(), SW_SHOWNORMAL) };
+}

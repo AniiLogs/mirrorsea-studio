@@ -1,2 +1,3 @@
 mirrorsea-launcher.exe
 *.zip
+/target/

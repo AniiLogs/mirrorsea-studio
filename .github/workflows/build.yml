@@ -1,0 +1,38 @@
+name: Build
+
+# Every pull request and push to main: the plug-in's zip, tested and checked (pack.yml), kept as the run's artifact.
+#
+# On main, a version in plugin.json that has no release yet gets a DRAFT release with that zip. A draft reaches nobody:
+# publishing it ("Publish", publish.yml) does, every player within about 15 minutes, since aLogs approves each release of
+# an AniiLogs repository. Never replace a release's zip: aLogs checks each download against GitHub's own sha256 of it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    uses: ./.github/workflows/pack.yml
+
+  draft:
+    needs: pack
+    if: github.event_name == 'push' && needs.pack.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: plugin, path: dist }
+      - name: A draft release for a version that has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "v$VERSION has a release or a draft already"; exit 0; fi
+          bash .github/scripts/draft.sh "$VERSION" "$GITHUB_SHA"
