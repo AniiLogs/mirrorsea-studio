@@ -5,6 +5,7 @@
 //! `cargo run --features trial --example alogs`, then open /do/<what>:
 //! fine, slow, missing, wrong, offline: how the release server behaves from now on; version-1.0.1956: aLogs puts in the
 //! plug-in for that version; own-1.0.1950: the player has installed that version themselves; fresh: nothing is there.
+//! The studio opens in a window of its own: this program has none to show it in. TRIAL_PARENT names the process that has.
 
 #[path = "../tests/common/mod.rs"]
 mod common;
@@ -57,7 +58,8 @@ impl Trial {
         let exe = plugin.join("mirrorsea-launcher.exe");
         fs::copy(std::env::current_exe().unwrap().parent().unwrap().with_file_name("mirrorsea-launcher.exe"), &exe).expect("cargo build --features trial");
         let mut c = Command::new(exe);
-        c.arg("--parent").arg(std::process::id().to_string()).arg("--data").arg(self.data());
+        let alogs = std::env::var("TRIAL_PARENT").unwrap_or(std::process::id().to_string());
+        c.arg("--parent").arg(alogs).arg("--data").arg(self.data());
         c.env("LOCALAPPDATA", self.dir.join("local")).env("TRIAL_SETUP_FOLDER", self.dir.join("own"));
         self.child = Some(c.spawn().unwrap());
     }
@@ -93,6 +95,8 @@ impl Trial {
     }
 
     fn answer(&mut self, mut s: TcpStream) -> Option<()> {
+        // (a browser opens connections ahead that say nothing)
+        s.set_read_timeout(Some(std::time::Duration::from_millis(300))).ok()?;
         let mut r = BufReader::new(s.try_clone().ok()?);
         let mut first = String::new();
         r.read_line(&mut first).ok()?;

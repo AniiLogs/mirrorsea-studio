@@ -30,6 +30,10 @@ impl Alogs {
         fs::create_dir_all(&plugin).unwrap();
         fs::create_dir_all(&data).unwrap();
         fs::write(plugin.join("app.json"), serde_json::to_string(&r.app).unwrap()).unwrap();
+        // (inside aLogs: tests/frame.rs)
+        if !data.join("settings.json").exists() {
+            fs::write(data.join("settings.json"), r#"{"own_window": true}"#).unwrap();
+        }
         fs::copy(env!("CARGO_BIN_EXE_mirrorsea-launcher"), plugin.join("mirrorsea-launcher.exe")).unwrap();
         let mut c = Command::new(plugin.join("mirrorsea-launcher.exe"));
         c.arg("--parent").arg(parent.to_string()).arg("--data").arg(&data).env("LOCALAPPDATA", dir.join("local")).env("TRIAL_SETUP_FOLDER", dir.join("own"));
@@ -243,7 +247,7 @@ fn stopping() {
     assert!(a.child.wait().unwrap().success());
 
     // the app is still there; with the setting on, it is asked to close when the launcher stops
-    fs::write(dir.0.join("data/settings.json"), "\u{feff}{\"close_on_leave\": true}").unwrap();
+    fs::write(dir.0.join("data/settings.json"), "\u{feff}{\"close_on_leave\": true, \"own_window\": true}").unwrap();
     let mut a = Alogs::start(&dir.0, &r, std::process::id());
     assert_eq!(a.until("still open", running)["studio"]["pid"], pid);
     a.command(json!({"command": "close"}));

@@ -1,6 +1,9 @@
 //! Tests only: a tiny program in place of the maker's app. It opens a window off the screen that never takes the
 //! keyboard, and closes the way the app does: on a `quit` command file in its data folder, or when its window is told
 //! to close. A file `close-after.txt` beside it (milliseconds) makes it take its time, as if it were still saving.
+//! With `-parentHWND` its window is made inside that one, as a Unity program's; `never-inside.txt` beside it makes it end
+//! instead, `own-window.txt` open one of its own all the same. A file `hang.txt` in its data folder (milliseconds): it
+//! answers nothing for so long.
 #![windows_subsystem = "windows"]
 
 use std::path::PathBuf;
@@ -8,10 +11,14 @@ use std::ptr::{null, null_mut};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 unsafe extern "system" fn on(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
+        if msg == WM_LBUTTONDOWN {
+            SetFocus(hwnd);
+        }
         if msg == WM_CLOSE {
             PostQuitMessage(0);
             return 0;
@@ -26,12 +33,20 @@ fn main() {
     let beside = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let data = after("--data").map(PathBuf::from);
     let slow = std::fs::read_to_string(beside.join("close-after.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    let mut parent = after("-parentHWND").and_then(|h| h.parse::<isize>().ok()).unwrap_or(0) as HWND;
+    if !parent.is_null() && beside.join("never-inside.txt").exists() {
+        return;
+    }
+    if beside.join("own-window.txt").exists() {
+        parent = null_mut();
+    }
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     unsafe {
-        let (class, title) = (wide("StandIn"), wide("Mirrorsea Studio (stand-in)"));
+        let (class, title) = (wide("UnityWndClass"), wide("Mirrorsea Studio (stand-in)"));
         let wc = WNDCLASSW { lpfnWndProc: Some(on), hInstance: GetModuleHandleW(null()), lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
         RegisterClassW(&wc);
-        let hwnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class.as_ptr(), title.as_ptr(), WS_POPUP, -30000, -30000, 200, 100, null_mut(), null_mut(), wc.hInstance, null());
+        let (extra, style, at) = if parent.is_null() { (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, WS_POPUP, -30000) } else { (0, WS_CHILD, 0) };
+        let hwnd = CreateWindowExW(extra, class.as_ptr(), title.as_ptr(), style, at, at, 200, 100, parent, null_mut(), wc.hInstance, null());
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetTimer(hwnd, 1, 100, None);
         // only now: whoever sees this file can tell its window to close
@@ -42,6 +57,11 @@ fn main() {
         let mut msg = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if msg.message == WM_TIMER {
+                let hang = data.as_ref().unwrap_or(&beside).join("hang.txt");
+                if let Some(ms) = std::fs::read_to_string(&hang).ok().and_then(|t| t.trim().parse().ok()) {
+                    let _ = std::fs::remove_file(hang);
+                    std::thread::sleep(Duration::from_millis(ms));
+                }
                 for f in std::fs::read_dir(data.as_ref().map_or(beside.clone(), |d| d.join("hosted"))).into_iter().flatten().flatten() {
                     if f.file_name().to_string_lossy().starts_with("cmd-") && std::fs::remove_file(f.path()).is_ok() {
                         PostQuitMessage(0);

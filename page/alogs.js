@@ -40,6 +40,7 @@ if (document.getElementById("app")) (() => {
     not_found: ["Mirrorsea Studio isn't there.", (d) => d],
     start_failed: ["Mirrorsea Studio didn't start.", (d) => d],
     start_blocked: ["Windows or your antivirus program doesn't let Mirrorsea Studio start.", (d) => `The app isn't signed. Windows 11 with Smart App Control on starts no unsigned programs at all. (${d})`],
+    inside_failed: ["Mirrorsea Studio couldn't be shown inside aLogs.", (d) => `It opens in a window of its own instead. To always have it that way, tick the box under the picture. (${d})`],
     app_info: ["This version of the plug-in can't install Mirrorsea Studio.", (d) => `An update of the plug-in will mend that. (${d})`],
   };
 
@@ -114,8 +115,89 @@ if (document.getElementById("app")) (() => {
     button("app-second", offer?.second);
   }
 
+  // ---- the studio inside aLogs. Its window is no part of this page (src/frame.rs): the page says where it belongs, and
+  // whether it shows at all
+  let wanted = true;       // the player looks at the studio, not at this page
+  let inside = null;       // what the launcher says: "starting", "inside", "hangs", or not inside
+  let since = 0;           // when it started
+  let corner = null;       // this page's corner in aLogs' window, in pixels of the screen, and
+  let measured = false;    // whether that is from after the last change of size
+  let told = "";
+  let live = true;         // this page is on the screen, not another one of aLogs
+
+  const px = (v) => Math.round(v * devicePixelRatio);
+  function tellPlace(again) {
+    const shown = !!inside && wanted && live;
+    const place = { shown, at: measured ? corner : null, size: [px(innerWidth), px(innerHeight)], top: px($("stage").getBoundingClientRect().top) };
+    const now = JSON.stringify(shown ? place : { shown });
+    if (now === told && !again) return;
+    if (!shown && !told) return;   // never shown yet
+    told = now;
+    alogs.command("place", place).catch(() => { told = "?"; });
+  }
+  // nobody tells a page inside aLogs where it lies, but every movement of the mouse over it does
+  addEventListener("pointermove", (e) => measure(e));
+  addEventListener("pointerdown", (e) => measure(e), true);
+  function measure(e) {
+    const at = [px(e.screenX - e.clientX - screenX), px(e.screenY - e.clientY - screenY)];
+    // (whole numbers divided and multiplied again: a pixel or two up and down is the same place)
+    if (!corner || at.some((v, i) => Math.abs(v - corner[i]) > 3)) corner = at;
+    if (!measured) { measured = true; stage(); }
+    tellPlace();
+  }
+  addEventListener("resize", () => { measured = false; tellPlace(); });
+
+  // Another page of aLogs is opened: this one hears nothing of it, only no picture is drawn any more. The clock is a
+  // worker's, since a page nobody sees gets its own timers only once a second.
+  let waiting = false, missed = 0;
+  function beat() {
+    if (!inside || !wanted) { missed = 0; live = true; return; }
+    missed = waiting ? missed + 1 : 0;
+    if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; if (!live) { live = true; tellPlace(); } }); }
+    if (live && missed >= 3) { live = false; tellPlace(); }
+  }
+  try {
+    const clock = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 100)"], { type: "text/javascript" })));
+    clock.onmessage = beat;
+    clock.onerror = () => setInterval(beat, 100);
+  } catch { setInterval(beat, 100); }
+
+  function stage(st) {
+    if (st) {
+      if (st.inside && !inside) since = Date.now();
+      inside = st.inside || null;
+      $("in-dot").className = "dot" + (inside === "inside" ? " on" : " warn");
+      const version = st.studio.version ? ` ${st.studio.version}` : "";
+      $("in-state").textContent = st.job?.step === "close" ? "The update is ready. Mirrorsea Studio saves and closes; if it asks you something, answer it."
+        : inside === "hangs" ? "Mirrorsea Studio doesn't answer at the moment. aLogs keeps working."
+        : inside === "starting" ? "Starting…" : `Mirrorsea Studio${version} by Abzu`;
+      const update = st.offer === "update" && !st.job;
+      $("in-page").textContent = update ? "Update available" : st.job ? "Show the update" : "About and settings";
+      $("in-page").className = update ? "new" : "quiet";
+    }
+    const on = !!inside && wanted;
+    $("inside").hidden = !on;
+    document.body.classList.toggle("studio", on);
+    $("in-text").textContent = inside === "starting"
+      ? Date.now() - since < 45000 ? "Starting Mirrorsea Studio… The first start takes longer: it copies about 280 MB of the game's shaders."
+        : "Still nothing to see? Close Mirrorsea Studio, then tick “in a window of its own” on the page and open it again."
+      : corner ? "" : "Move the mouse over this page once, so aLogs knows where to show Mirrorsea Studio.";
+    tellPlace();
+  }
+  $("in-page").onclick = () => { wanted = false; stage(); shown = ""; refresh(); };
+  $("in-close").onclick = () => { $("in-state").textContent = "Closing…"; tell({ command: "close" }); };
+  $("own").onchange = async () => {
+    try { await alogs.save({ own_window: $("own").checked }); } catch (e) { $("err").textContent = String(e.message || e); }
+  };
+
+  let launcher = false;
   function show(s) {
     const st = s.status, studio = st?.studio;
+    if (st && !launcher) tellPlace(!!told);   // a launcher that has just started knows nothing
+    launcher = !!st;
+    if (document.activeElement !== $("own")) $("own").checked = !!s.settings?.own_window;
+    // (without a launcher nobody says; the studio itself stays as it is)
+    if (st) stage(st);
     $("ver").textContent = `${s.version}${st ? ` (launcher ${st.launcher})` : ""}`;
     $("dot").className = "dot" + (studio?.running ? " on" : studio && !studio.found ? " warn" : "");
     if (!st) {
@@ -156,6 +238,10 @@ if (document.getElementById("app")) (() => {
     try { await alogs.command(command, more); } catch (e) { $("err").textContent = String(e.message || e); }
     refresh();
   }
-  $("open").onclick = () => { $("open").disabled = true; $("state").textContent = "Opening…"; tell({ command: "open" }); };
+  $("open").onclick = () => {
+    wanted = true;
+    if (inside) return stage();
+    $("open").disabled = true; $("state").textContent = "Opening…"; tell({ command: "open" });
+  };
   refresh();
 })();

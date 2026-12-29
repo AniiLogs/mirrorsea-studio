@@ -13,7 +13,7 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
+pub(crate) fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
 }
 
@@ -116,6 +116,34 @@ pub fn focus(pid: u32) {
             SetForegroundWindow(hwnd);
         }
     }
+}
+
+/// The window of aLogs: the largest visible one of its process that belongs to no other.
+pub fn main_window(pid: u32) -> HWND {
+    let own = windows_of(pid).into_iter().filter(|&h| unsafe { GetWindow(h, GW_OWNER) }.is_null());
+    let area = |h: HWND| {
+        // (a minimised one says nothing of its size)
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..unsafe { std::mem::zeroed() } };
+        unsafe { GetWindowPlacement(h, &mut p) };
+        let r = p.rcNormalPosition;
+        i64::from(r.right - r.left) * i64::from(r.bottom - r.top)
+    };
+    own.max_by_key(|&h| area(h)).unwrap_or(null_mut())
+}
+
+pub(crate) fn size(h: HWND) -> [i32; 2] {
+    let mut r: RECT = unsafe { std::mem::zeroed() };
+    unsafe { GetWindowRect(h, &mut r) };
+    [r.right - r.left, r.bottom - r.top]
+}
+
+/// Whether the app shows a window of its own (a Unity program's main window has this class).
+pub fn has_unity_window(pid: u32) -> bool {
+    windows_of(pid).into_iter().any(|h| {
+        let mut name = [0u16; 32];
+        unsafe { GetClassNameW(h, name.as_mut_ptr(), name.len() as i32) };
+        text(&name) == "UnityWndClass"
+    })
 }
 
 /// What a click on the X of its windows sends. Posted: a window that hangs can't hold us up.

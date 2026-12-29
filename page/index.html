@@ -7,6 +7,16 @@
     <div><h1>Mirrorsea <span>Studio</span></h1><div class="tag">3D photo studio, character creator and Aniilog for Aniimo</div></div>
   </div>
 
+  <!-- the studio inside aLogs: its window lies exactly over .stage (src/frame.rs) -->
+  <section class="inside" id="inside" aria-label="Mirrorsea Studio" hidden>
+    <div class="inside-bar">
+      <span class="state" aria-live="polite"><span class="dot" id="in-dot"></span><span id="in-state"></span></span>
+      <button id="in-page" class="quiet"></button>
+      <button id="in-close" class="quiet">Close Mirrorsea Studio</button>
+    </div>
+    <div class="stage" id="stage"><p id="in-text"></p></div>
+  </section>
+
   <section class="app" id="app" aria-live="polite" hidden>
     <p class="wrong" id="app-wrong" role="alert" hidden><b id="app-wrong-what"></b><span id="app-wrong-do"></span></p>
     <h2 id="app-title"></h2>
@@ -23,6 +33,7 @@
       <span class="state"><span class="dot" id="dot"></span><span id="state">Waiting for aLogs…</span></span>
     </div>
   </div>
+  <label class="check own"><input type="checkbox" id="own"> Open Mirrorsea Studio in a window of its own, not inside aLogs</label>
   <p class="err" id="err"></p>
   <div class="tiles">
     <figure class="tile"><img src="img/build.jpg" alt="The building mode of the Homeland"><figcaption><h3>Homeland <span class="tag2">new</span></h3><p>Build your own backdrop with every furniture piece that is out. Choose the weather, share your designs.</p></figcaption></figure>

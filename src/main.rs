@@ -3,21 +3,24 @@
 //! launcher does (launcher/main.go: the same commands, status file, places and switches), and installs and updates the
 //! app from the maker's releases (install.rs), only when the player presses the button.
 //!
+//! The app shows inside aLogs' window (frame.rs), or in a window of its own when the player wants that or it can't be
+//! shown inside.
+//!
 //! It never ends the app: it asks it to close. The app stays open when this program stops, unless the settings say
 //! otherwise.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 use mirrorsea::app_info::{AppInfo, RELEASES};
+use mirrorsea::frame::{self, Order, Tell};
 use mirrorsea::install::{self, Install, Shared};
 use mirrorsea::places::{self, Place, Settings};
 use mirrorsea::problem::{Problem, STOPPED, code_of, problem};
-use mirrorsea::{now_ms, read_json, status, win, write_whole};
+use mirrorsea::{ask_to_close, log, now_ms, read_json, status, win, write_whole};
 use serde_json::{Value, json};
 use std::fs;
-use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -30,8 +33,15 @@ struct Launcher {
     plugin: PathBuf,
     alogs: Option<u32>,
     app: Result<Arc<AppInfo>, Problem>,
-    /// The app this program opened, and where it lies.
-    opened: Option<(u32, Place)>,
+    /// The app this program opened.
+    opened: Option<Place>,
+    /// The program that shows it inside aLogs (this one, as `--frame`), when this launcher started it.
+    frame: Option<Child>,
+    /// Where the page says the studio belongs, and whether a frame knows it.
+    page: frame::Place,
+    told: bool,
+    /// The player closed it: nothing is opened in its place.
+    closed: bool,
     in_job: bool,
     installing: Option<(Arc<Shared>, JoinHandle<Result<(), Problem>>)>,
     damaged: bool,
@@ -39,13 +49,15 @@ struct Launcher {
     problem: Option<Problem>,
 }
 
-fn log(data: &Path, line: &str) {
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(data.join("launcher.log")) {
-        let _ = writeln!(f, "{} {line}", now_ms() / 1000);
-    }
-}
-
 fn main() {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some(frame::SWITCH) {
+        let Some(order) = args.next().and_then(|a| serde_json::from_str::<Order>(&a).ok()) else { return };
+        let data = order.data.clone();
+        let code = frame::run(order);
+        log(&data, &format!("the frame inside aLogs ended ({code})"));
+        std::process::exit(code);
+    }
     let (mut alogs, mut data) = (None, std::env::var_os("ALOGS_PLUGIN_DATA").map(PathBuf::from));
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
@@ -73,7 +85,7 @@ fn main() {
     if let Err(p) = install::settle(&data, app.as_deref().ok(), Duration::from_secs(1)) {
         log(&data, &format!("the old version isn't back yet: {}: {}", p.code, p.detail)); // the next install or start tries again
     }
-    let mut it = Launcher { data, plugin, alogs, problem: app.as_ref().err().cloned(), app, opened: None, in_job: false, installing: None, damaged: false, last: String::new() };
+    let mut it = Launcher { data, plugin, alogs, problem: app.as_ref().err().cloned(), app, opened: None, frame: None, page: frame::Place::default(), told: false, closed: false, in_job: false, installing: None, damaged: false, last: String::new() };
     if it.studio().1 {
         it.problem = None; // nothing to install, so it doesn't matter yet that this version can't
     }
@@ -87,6 +99,7 @@ fn main() {
     loop {
         let (some, quit) = it.commands(&hosted);
         it.finish_install();
+        it.watch_frame();
         if quit || parent.as_ref().is_some_and(win::Parent::gone) {
             break;
         }
@@ -94,7 +107,7 @@ fn main() {
             wrote = Some(Instant::now());
             let _ = write_whole(&hosted.join("status.json"), it.status().to_string().as_bytes());
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(50)); // the studio follows the page
     }
 
     // aLogs ends a plug-in that takes more than 3 s, and every program it started with it: so go at once. A download goes
@@ -104,6 +117,9 @@ fn main() {
     }
     if it.settings().close_on_leave {
         it.close_opened();
+    }
+    if it.page.shown {
+        frame::tell(&Tell::Gone);
     }
     let _ = fs::remove_file(hosted.join("status.json"));
     log(&it.data, "launcher stopped");
@@ -130,11 +146,20 @@ impl Launcher {
         let mut files: Vec<PathBuf> = fs::read_dir(hosted).into_iter().flatten().flatten().map(|e| e.path()).collect();
         files.retain(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("cmd-") && n.ends_with(".json")));
         files.sort();
-        let (some, mut quit) = (!files.is_empty(), false);
+        let (mut some, mut quit) = (false, false);
         for f in files {
             let command: Value = read_json(&f).unwrap_or_default();
             let _ = fs::remove_file(&f);
             let name = command["command"].as_str().unwrap_or("");
+            if name == "place" {
+                // many while a window is dragged: no line in the log, no new status
+                if let Ok(page) = serde_json::from_value(command) {
+                    self.page = page;
+                    frame::tell(&Tell::Place(page));
+                }
+                continue;
+            }
+            some = true;
             self.log(&format!("command: {name}"));
             match name {
                 "open" => self.open(),
@@ -160,6 +185,9 @@ impl Launcher {
 
     fn open(&mut self) {
         let (place, found) = self.studio();
+        if self.frame.is_some() || frame::state().is_some() {
+            return; // the page shows it
+        }
         if let Some(r) = win::find_studio(&place.exe) {
             win::focus(r.pid);
             self.last = "brought Mirrorsea Studio to the front".into();
@@ -189,23 +217,44 @@ impl Launcher {
                 }
             }
         }
-        let args = places::studio_args(&place, &self.settings(), &self.data, self.alogs);
-        // its own priority: Windows would hand on the lower one aLogs may give this program. And out of aLogs' job, if it
-        // has one, so the app stays open when this program stops
+        let settings = self.settings();
+        let args = places::studio_args(&place, &settings, &self.data, self.alogs);
+        self.closed = false;
+        if let (false, Some(alogs)) = (settings.own_window, self.alogs) {
+            let order = Order { alogs, exe: place.exe.clone(), args: args.clone(), data: self.data.clone(), ours: place.ours };
+            let me = std::env::current_exe().unwrap_or_default();
+            if let Ok(child) = self.start(&me, &[frame::SWITCH.into(), serde_json::to_string(&order).unwrap_or_default()], &self.plugin.clone()) {
+                self.log(&format!("starting {} inside aLogs {args:?}", place.exe.display()));
+                (self.frame, self.told, self.opened) = (Some(child), false, Some(place));
+                self.last = "opened Mirrorsea Studio inside aLogs".into();
+                self.problem = None;
+                return;
+            }
+        }
+        self.open_alone(place, args);
+    }
+
+    /// Its own priority: Windows would hand on the lower one aLogs may give this program. And out of aLogs' job, if it has
+    /// one, so it stays when this program stops.
+    fn start(&mut self, exe: &Path, args: &[String], dir: &Path) -> std::io::Result<Child> {
         let start = |flags: u32| {
-            let mut c = Command::new(&place.exe);
-            c.args(&args).current_dir(place.exe.parent().unwrap_or(Path::new("."))).creation_flags(flags | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS);
+            let mut c = Command::new(exe);
+            c.args(args).current_dir(dir).creation_flags(flags | CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS);
             c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
         };
-        let started = start(CREATE_BREAKAWAY_FROM_JOB).or_else(|e| {
+        start(CREATE_BREAKAWAY_FROM_JOB).or_else(|e| {
             let child = start(0).map_err(|_| e)?;
             self.in_job = true;
-            Ok::<_, std::io::Error>(child)
-        });
-        match started {
+            Ok(child)
+        })
+    }
+
+    /// In a window of its own.
+    fn open_alone(&mut self, place: Place, args: Vec<String>) {
+        match self.start(&place.exe, &args, place.exe.parent().unwrap_or(Path::new("."))) {
             Ok(child) => {
                 self.log(&format!("started {} {args:?} (pid {})", place.exe.display(), child.id()));
-                self.opened = Some((child.id(), place));
+                self.opened = Some(place);
                 self.last = "opened Mirrorsea Studio".into();
                 self.problem = None;
             }
@@ -216,12 +265,39 @@ impl Launcher {
         }
     }
 
+    /// A new frame hears where the page is; and when the app didn't show inside, it opens in a window of its own.
+    fn watch_frame(&mut self) {
+        let Some(child) = &mut self.frame else { return };
+        let Ok(ended) = child.try_wait() else { return };
+        let Some(ended) = ended else {
+            if !self.told && frame::state().is_some() {
+                self.told = true;
+                frame::tell(&Tell::Place(self.page));
+            }
+            return;
+        };
+        self.frame = None;
+        let code = ended.code().unwrap_or(0);
+        if self.closed || !matches!(code, frame::NOT_STARTED | frame::NEVER_INSIDE | frame::OWN_WINDOW) {
+            return;
+        }
+        if code != frame::OWN_WINDOW {
+            let Some(place) = self.opened.clone() else { return };
+            let args = places::studio_args(&place, &self.settings(), &self.data, self.alogs);
+            self.open_alone(place, args);
+        }
+        if self.problem.is_none() {
+            self.failed(problem("inside_failed", format!("frame {code}")));
+        }
+    }
+
     /// Closes the app that lies where this program would open it; any other copy is left alone.
     fn close(&mut self) {
         let place = self.studio().0;
+        self.closed = true;
         match win::find_studio(&place.exe).filter(|r| r.here) {
             Some(r) => {
-                ask_to_close(&self.data, r.pid, place.ours);
+                self.ask_to_close(r.pid, place.ours);
                 self.last = "asked Mirrorsea Studio to close".into();
             }
             None => self.last = "Mirrorsea Studio was not open".into(),
@@ -230,11 +306,18 @@ impl Launcher {
 
     /// Closes the app only when this program opened it (also after it started itself again: another number, the same place).
     fn close_opened(&self) {
-        if let Some((_, place)) = &self.opened {
+        if let Some(place) = &self.opened {
             if let Some(r) = win::find_studio(&place.exe).filter(|r| r.here) {
-                ask_to_close(&self.data, r.pid, place.ours);
+                self.ask_to_close(r.pid, place.ours);
             }
         }
+    }
+
+    fn ask_to_close(&self, pid: u32, ours: bool) {
+        if !ours && frame::state().is_some() {
+            return frame::tell(&Tell::Close); // only the frame knows the app's window
+        }
+        ask_to_close(&self.data, pid, ours);
     }
 
     fn install(&mut self, beside: bool) {
@@ -304,8 +387,10 @@ impl Launcher {
                 "found": found,
                 "running": running.is_some(),
                 "pid": running.map_or(0, |r| r.pid),
-                "ours": running.is_some_and(|r| self.opened.as_ref().is_some_and(|(pid, _)| *pid == r.pid)),
+                "ours": running.is_some_and(|r| r.here && self.opened.as_ref().is_some_and(|p| p.exe == place.exe)),
             },
+            // inside aLogs: "starting", "inside", "hangs"; null in a window of its own, or not running
+            "inside": frame::state().or(self.frame.as_ref().map(|_| "starting")),
             "last": self.last,
             "error": self.problem.as_ref().map_or(String::new(), |p| format!("{}: {}", p.code, p.detail)),
             "in_job": self.in_job,
@@ -320,18 +405,4 @@ impl Launcher {
             "data": self.data.to_string_lossy(),
         })
     }
-}
-
-/// Lets the app save and close by itself: one that lies with aLogs picks up a command file in its data folder, any other
-/// gets what a click on the X of its window sends.
-fn ask_to_close(data: &Path, pid: u32, ours: bool) {
-    log(data, &format!("asked the app to close (pid {pid})"));
-    if ours {
-        let dir = places::studio_data(data).join("hosted");
-        let _ = fs::create_dir_all(&dir);
-        if write_whole(&dir.join(format!("cmd-{}.json", now_ms())), br#"{"command": "quit", "from": "launcher"}"#).is_ok() {
-            return;
-        }
-    }
-    win::close_windows(pid);
 }

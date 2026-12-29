@@ -27,9 +27,28 @@ Abzu's releases.
   `app.unproven` says that `app.old` is the good one. The studio is never ended by force.
 - A copy the player installed is used as it is, and never changed. A second one beside it only when they ask for it.
 
+## Inside aLogs' window
+
+The studio shows inside aLogs, over the plug-in's page; "in a window of its own" is a box on that page
+(`own_window` in `settings.json`), and what happens when showing it inside doesn't work.
+
+- **Never on aLogs' own window.** `mirrorsea-launcher.exe --frame` (`src/frame.rs`) opens a borderless window of its own,
+  starts the studio in it with Unity's switch `-parentHWND`, and keeps it over the page. As a child of aLogs' window a
+  studio that hangs would freeze aLogs, and closing aLogs would destroy its window before it can save.
+- It follows aLogs by itself: moved, resized, minimised, in the tray. When aLogs ends, it asks the studio to close; if that
+  takes longer, the frame becomes an ordinary window, so a question can be answered.
+- It stays as long as the studio runs, also when the launcher stops (a minute after the page is left). When the launcher
+  stops while the page is open (the plug-in is switched off), the studio is asked to close after a minute without one.
+- **The page says where** (`page/alogs.js`): the command `place` with `shown`, `at` (its corner in aLogs' window, measured
+  with each movement of the mouse over it), `size` and `top` (the bar above the studio), in pixels of the screen. That
+  another page of aLogs was opened it only notices because nothing is drawn any more, after about 0.4 s.
+- Whatever aLogs draws over the page itself (a dialog) lies under the studio.
+
+## Commands and status
+
 It takes the commands `open`, `close`, `install` (`"beside": true`: although there is a copy of the player's own),
 `stop` (an install), `maker` (opens Abzu's releases in the browser) and `quit`. `hosted\status.json` is the Go launcher's,
-with `app`, `offer`, `job` and `problem` added (`src/main.rs`, `status`).
+with `app`, `offer`, `job`, `problem` and `inside` ("starting", "inside", "hangs" or null) added (`src/main.rs`, `status`).
 
 ## Versions
 

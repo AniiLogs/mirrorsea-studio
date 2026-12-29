@@ -14,6 +14,8 @@ pub struct Settings {
     pub open_on_start: bool,
     pub close_on_leave: bool,
     pub close_with_alogs: bool,
+    /// Not inside aLogs' window (frame.rs), as the maker's launcher opens it.
+    pub own_window: bool,
 }
 
 /// A folder that may hold the app. Ours: one of the two that belong to aLogs. An app there is told to keep everything it

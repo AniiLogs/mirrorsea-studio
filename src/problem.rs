@@ -10,7 +10,7 @@ pub struct Problem {
 }
 
 /// Every code there is; page/alogs.js must have words for each (tests/page.rs looks).
-pub const CODES: [&str; 14] = [
+pub const CODES: [&str; 15] = [
     "offline",       // no connection, or it broke off
     "server",        // GitHub answered, but not with the file
     "checksum",      // what came isn't what app.json names
@@ -24,6 +24,7 @@ pub const CODES: [&str; 14] = [
     "not_found",     // no app to open
     "start_failed",
     "start_blocked", // Windows or an antivirus program refused to start it
+    "inside_failed", // it couldn't be shown inside aLogs' window
     "app_info",      // the plug-in's own app.json can't be used
 ];
 
