@@ -77,7 +77,8 @@ isn't higher.
    against its list and with Windows' antivirus, and makes a **draft** release with the plug-in's zip. Its switch
    `PUBLISH_BY_ITSELF` is off.
 2. The owner says yes. Then **Publish** (Actions › Publish › Run workflow, with the version) moves `main` to that version
-   and publishes the draft. Every player's aLogs offers it within about 15 minutes.
+   and publishes the draft. Every player's aLogs offers it within about 15 minutes. (The very first release: up to an hour
+   more, as aLogs remembers that long that there was none.)
 3. On the page, "Update available" then offers the app's new version.
 
 **Taking a version back.** A published version can't be replaced. Better: a newer one, which every player is offered within

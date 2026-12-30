@@ -46,6 +46,10 @@ jobs:
           # (a version whose list of files isn't in app.json yet counts as new)
           if [ "$(jq -r .version app.json)" = "$version" ] && [ "$(jq '.files | length' app.json)" -gt 0 ]; then
             new=false; why="app.json names it already"
+            # a zip of theirs replaced under the same version: no player could install it any more (another checksum)
+            if [ "$(jq -r .sha256 app.json)" != "$(jq -r .sha256 theirs.json)" ]; then
+              echo "::error::Abzu's $version is another file than the one app.json names: look at it, then a new version of the plug-in"; exit 1
+            fi
           elif [ "$GITHUB_EVENT_NAME" = schedule ] && git merge-base --is-ancestor origin/main "origin/$BRANCH" 2> /dev/null \
             && [ "$(git show "origin/$BRANCH:app.json" | jq -r .version)" = "$version" ] \
             && gh release view "v$(git show "origin/$BRANCH:plugin.json" | jq -r .version)" > /dev/null 2>&1; then

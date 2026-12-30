@@ -33,8 +33,10 @@ pub fn same_or_inside(p: &Path, dir: &Path) -> bool {
     parts(p).starts_with(&parts(dir))
 }
 
+/// The same file, also when one path goes through a link to its folder (programs moved to another drive): Windows names a
+/// running program by its real folder.
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    same_or_inside(a, b) && same_or_inside(b, a)
+    same_or_inside(a, b) && same_or_inside(b, a) || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// In the order they are tried: the folder from the settings, `<data>\app`, `<plug-in>\app`, the folder the player told

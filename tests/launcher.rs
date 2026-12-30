@@ -203,8 +203,11 @@ fn an_own_copy_opens_though_nothing_can_be_installed() {
     a.until("said", |s| s["problem"]["code"] == "app_info" && s["studio"]["found"] == false);
     a.quit();
     drop(a);
-    let own = dir.0.join("own");
-    fs::create_dir_all(&own).unwrap();
+    // reached through a link to its folder, as when somebody moved it to another drive: Windows names the running
+    // program by the real folder. (mklink takes a / for a switch)
+    let (own, real) = (dir.0.join("own"), dir.0.join("moved"));
+    fs::create_dir_all(&real).unwrap();
+    assert!(std::process::Command::new("cmd.exe").args(["/c", "mklink", "/J"]).args([&own, &real].map(|p| p.components().collect::<std::path::PathBuf>())).output().unwrap().status.success());
     fs::write(own.join("MirrorseaStudio.exe"), stand_in()).unwrap();
     fs::write(own.join("version.json"), r#"{"version": "1.0.1", "build": 1}"#).unwrap();
     let mut a = Alogs::start(&dir.0, &r, std::process::id());
