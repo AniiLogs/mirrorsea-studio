@@ -9,7 +9,7 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
-use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -197,6 +197,24 @@ fn install_location(key: &str) -> Option<PathBuf> {
     let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut size) };
     let dir = text(&buf);
     (ok == 0 && !dir.is_empty()).then(|| dir.into())
+}
+
+/// A number in this player's part of the registry.
+pub fn number(key: &str, name: &str) -> Option<u32> {
+    let (mut value, mut size) = (0u32, 4u32);
+    let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&raw mut value).cast(), &mut size) };
+    (ok == 0).then_some(value)
+}
+
+/// `None`: takes it away.
+pub fn set_number(key: &str, name: &str, value: Option<u32>) {
+    let (key, name) = (wide(key), wide(name));
+    unsafe {
+        match value {
+            Some(v) => RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_DWORD, (&raw const v).cast(), 4),
+            None => RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr()),
+        }
+    };
 }
 
 /// Bytes free for this player where `dir` lies; `None` when Windows doesn't say.

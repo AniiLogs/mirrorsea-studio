@@ -9,6 +9,8 @@ pub mod places;
 pub mod problem;
 pub mod status;
 pub mod win;
+#[cfg(windows)]
+pub mod windowed;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

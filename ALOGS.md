@@ -48,13 +48,18 @@ The studio shows inside aLogs, over the plug-in's page; "in a window of its own"
   pixels of the screen, `scale` (how many of them one of the page's units has: Windows' scaling times aLogs' own zoom), and
   `mouse` with `on_page`, the mouse in aLogs' window and in the page, which together say where the page lies. That another
   page of aLogs was opened it only notices because nothing is drawn any more, after about 0.4 s.
+- **Windowed while it is inside** (`src/windowed.rs`). The studio has a window mode of its own; in full screen it makes itself
+  as large as the screen and refuses every other size, so only its corner would show. It has no switch for it, so the frame
+  sets its saved mode (`windowMode_h2569352074` in `HKCU\Software\Abzu\Mirrorsea Studio`) before it starts, and puts the
+  player's back once it has closed; `window-mode.json` in the plug-in's data keeps it meanwhile. If the name changes in a
+  later version, or the player switches to full screen while it is inside, `inside` says "full" and the page what to do.
 - Whatever aLogs draws over the page itself (a dialog) lies under the studio.
 
 ## Commands and status
 
 It takes the commands `open`, `close`, `install` (`"beside": true`: although there is a copy of the player's own),
 `stop` (an install), `maker` (opens Abzu's releases in the browser) and `quit`. `hosted\status.json` is the Go launcher's,
-with `app`, `offer`, `job`, `problem` and `inside` ("starting", "inside", "hangs", "closing", "alone" or null) added (`src/main.rs`, `status`).
+with `app`, `offer`, `job`, `problem` and `inside` ("starting", "inside", "hangs", "full", "closing", "alone" or null) added (`src/main.rs`, `status`).
 
 ## Versions
 

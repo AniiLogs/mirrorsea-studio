@@ -118,18 +118,20 @@ if (document.getElementById("app")) (() => {
   // ---- the studio inside aLogs. Its window is no part of this page (src/frame.rs): the page says where it belongs, and
   // whether it shows at all
   let wanted = true;       // the player looks at the studio, not at this page
-  let inside = null;       // what the launcher says: "starting", "inside", "hangs", or not inside
+  let inside = null;       // what the launcher says: "starting", "inside", "hangs", "full", or not inside
   let since = 0;           // when it started
   let mouse = null;        // the mouse in aLogs' window and in this page: together they say where this page lies
+  let seen = `${outerWidth} ${outerHeight}`;   // how large aLogs' window was when this page was last laid out
   let known = false;       // that was told once
   let measured = false;    // and once more after the last change of size
   let told = "";
   let live = true;         // this page is on the screen, not another one of aLogs
 
   const px = (v) => Math.round(v * devicePixelRatio);
+  // (aLogs' window is the outer one for a page inside it)
   function tellPlace(again) {
     const shown = !!inside && wanted && live;
-    const place = { shown, ...mouse, scale: devicePixelRatio, size: [px(innerWidth), px(innerHeight)], top: px($("stage").getBoundingClientRect().top) };
+    const place = { shown, ...mouse, window: [outerWidth, outerHeight], scale: devicePixelRatio, size: [px(innerWidth), px(innerHeight)], top: px($("stage").getBoundingClientRect().top) };
     const now = JSON.stringify(shown ? place : { shown });
     if (now === told && !again) return;
     if (!shown && !told) return;   // never shown yet
@@ -139,19 +141,22 @@ if (document.getElementById("app")) (() => {
   // nobody tells a page inside aLogs where it lies, but every movement of the mouse over it does
   addEventListener("pointermove", (e) => { if (!measured) measure(e); });
   addEventListener("pointerdown", measure, true);
+  const windowSize = () => `${outerWidth} ${outerHeight}`;
   function measure(e) {
+    if (seen !== windowSize()) return;   // in the middle of a change of size
     // (aLogs zooms its pages in a large window: the place on the screen doesn't count that, the one in the page does. So
     // the two go to the launcher as they are)
     mouse = { mouse: [e.screenX - screenX, e.screenY - screenY], on_page: [e.clientX * devicePixelRatio, e.clientY * devicePixelRatio] };
     known = measured = true;
     stage();
   }
-  addEventListener("resize", () => { mouse = null; measured = false; tellPlace(); });
+  addEventListener("resize", () => { seen = windowSize(); mouse = null; measured = false; tellPlace(); });
 
   // Another page of aLogs is opened: this one hears nothing of it, only no picture is drawn any more. The clock is a
   // worker's, since a page nobody sees gets its own timers only once a second.
   let waiting = false, missed = 0;
   function beat() {
+    seen = windowSize();
     if (!inside || !wanted) { missed = 0; live = true; return; }
     missed = waiting ? missed + 1 : 0;
     if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; if (!live) { live = true; measured = false; tellPlace(); } }); }
@@ -165,13 +170,14 @@ if (document.getElementById("app")) (() => {
 
   function stage(st) {
     if (st) {
-      const now = ["starting", "inside", "hangs"].includes(st.inside) ? st.inside : null;
+      const now = ["starting", "inside", "hangs", "full"].includes(st.inside) ? st.inside : null;
       if (now && !inside) since = Date.now();
       inside = now;
       $("in-dot").className = "dot" + (inside === "inside" ? " on" : " warn");
       const version = st.studio.version ? ` ${st.studio.version}` : "";
       $("in-state").textContent = st.job?.step === "close" ? "The update is ready. Mirrorsea Studio saves and closes; if it asks you something, answer it."
         : inside === "hangs" ? "Mirrorsea Studio doesn't answer at the moment. aLogs keeps working."
+        : inside === "full" ? "The studio was switched to full screen, which doesn't fit here. Close it and open it again."
         : inside === "starting" ? "Starting…" : `Mirrorsea Studio${version} by Abzu`;
       const update = st.offer === "update" && !st.job;
       $("in-page").textContent = update ? "Update available" : st.job ? "Show the update" : "About and settings";

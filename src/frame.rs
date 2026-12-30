@@ -10,7 +10,7 @@
 //! When aLogs ends, the app is asked to close and saves. Does it still have a question for the player after that, the
 //! frame becomes an ordinary window, so it can be answered.
 
-use crate::{ask_to_close, read_json, win};
+use crate::{ask_to_close, read_json, win, windowed};
 use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, NORMAL_PRIORITY_CLASS};
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub const SWITCH: &str = "--frame";
@@ -71,6 +71,8 @@ pub struct Place {
     /// aLogs' own zoom), and in the page. The two together say where the page lies.
     pub mouse: Option<[f64; 2]>,
     pub on_page: [f64; 2],
+    /// How large aLogs' window was then, counted as the mouse is. (It may have another size by now.)
+    pub window: [f64; 2],
     pub size: [i32; 2],
     /// The bar above the studio.
     pub top: i32,
@@ -82,13 +84,15 @@ pub struct Place {
 /// the player drags aLogs larger, before the page says anything.
 type Edges = [i32; 4];
 
-/// The new edges for what the page says, in a window whose inside is `inside` large and has Windows' scaling `dpi` (96:
+/// The new edges for what the page says, in a window whose inside is `now` large and has Windows' scaling `dpi` (96:
 /// none). `was`: the last ones, and the page's scale then.
-pub fn edges(place: &Place, inside: [i32; 2], dpi: u32, was: Option<(Edges, f64)>) -> Option<Edges> {
+pub fn edges(place: &Place, now: [i32; 2], dpi: u32, was: Option<(Edges, f64)>) -> Option<Edges> {
     let [w, h] = place.size;
     if w <= 0 || h <= place.top || !(0.1..=20.0).contains(&place.scale) {
         return was.map(|(e, _)| e);
     }
+    let then = place.window.map(|v| (v * f64::from(dpi) / 96.0).round() as i32);
+    let inside = if then.iter().all(|v| *v > 0) && (0..2).any(|i| (then[i] - now[i]).abs() > 2) { then } else { now };
     // not measured again: the page keeps its distance to the left and to the bottom (aLogs' layout), in its own units
     let kept = was.map(|(e, scale)| {
         let same = |v: i32| (f64::from(v) * place.scale / scale).round() as i32;
@@ -134,7 +138,7 @@ pub fn tell(what: &Tell) -> bool {
     send(WM_COPYDATA, &raw const data as LPARAM) == Some(1)
 }
 
-/// What the page shows: "starting", "inside", "hangs", "closing"; "alone": the frame is an ordinary window by now. `None`
+/// What the page shows: "starting", "inside", "hangs", "closing"; "full": it was switched to full screen and doesn't fit; "alone": the frame is an ordinary window by now. `None`
 /// without a frame.
 pub fn state() -> Option<&'static str> {
     match send(ASK, 0)? {
@@ -143,6 +147,7 @@ pub fn state() -> Option<&'static str> {
         3 => Some("hangs"),
         4 => Some("closing"),
         5 => Some("alone"),
+        6 => Some("full"),
         _ => None,
     }
 }
@@ -154,6 +159,7 @@ const FIT: u32 = WM_APP + 3;
 const HIDE: u32 = WM_APP + 4;
 const LAY: u32 = WM_APP + 5;
 const FRONT: u32 = WM_APP + 6;
+const FOCUS: u32 = WM_APP + 7;
 /// For LAY: behind which window, left, top, width, height, and SetWindowPos' flags.
 static LIES: Mutex<(isize, [i32; 4], u32)> = Mutex::new((0, [0; 4], 0));
 static EAR_WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -205,9 +211,17 @@ unsafe extern "system" fn on_frame(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                 }
                 return 1;
             }
-            // the keyboard goes on to the app, and it hears that it is in front, as a window of its own would
+            // the keyboard goes on to the app, and it hears that it is in front, as a window of its own would. (Not at once:
+            // this waits for the app, and Windows gives this window the keyboard when aLogs is minimised. So the other
+            // thread asks first whether the app answers)
             WM_SETFOCUS if !child().is_null() => {
-                SetFocus(child());
+                PostMessageW(EAR_WINDOW.load(Relaxed) as HWND, FOCUS, 0, 0);
+                return 0;
+            }
+            FOCUS => {
+                if GetActiveWindow() == h {
+                    SetFocus(child());
+                }
                 return 0;
             }
             WM_ACTIVATE if !child().is_null() => {
@@ -269,6 +283,10 @@ struct Follow {
     /// The app wasn't there at the last looks; its window wasn't.
     missing: u32,
     empty: u32,
+    /// Its window kept another size than ours at the last looks.
+    refused: u32,
+    /// The app gets the keyboard as soon as it answers.
+    focus: bool,
     looks: u32,
     /// The launcher went while the page was open.
     gone: Option<Instant>,
@@ -337,6 +355,15 @@ impl Follow {
         }
     }
 
+    fn give_focus(&mut self) {
+        let mut answer = 0;
+        let answers = unsafe { SendMessageTimeoutW(child(), WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 50, &mut answer) } != 0;
+        if answers {
+            unsafe { PostMessageW(frame(), FOCUS, 0, 0) };
+        }
+        self.focus = !answers;
+    }
+
     /// Puts our window where the page is, right above aLogs' and not above everything, or hides it.
     fn lay(&mut self) {
         if self.alone {
@@ -382,8 +409,12 @@ impl Follow {
             if CLOSE_LATER.swap(false, Relaxed) {
                 unsafe { PostMessageW(child, WM_CLOSE, 0, 0) };
             }
+            if self.focus {
+                self.give_focus();
+            }
             // a new window of the app, or one that chose its own size
             let (is, should) = (win::size(child), inside(frame()));
+            self.refused = if is == should { 0 } else { self.refused + 1 };
             if is != should {
                 fit(child, should);
             }
@@ -422,6 +453,9 @@ impl Follow {
 }
 
 fn end(code: i32) {
+    if let (Some(o), None) = (ORDER.get(), running()) {
+        windowed::put_back(&o.data);
+    }
     CODE.store(code, Relaxed);
     std::process::exit(code);
 }
@@ -441,12 +475,18 @@ unsafe extern "system" fn on_ear(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
                 if was_inside { 4 } else { 1 }
             } else if unsafe { IsHungAppWindow(child) } != 0 {
                 3
+            } else if follow(|f| f.refused > 4) == Some(true) {
+                6
             } else {
                 2
             }
         }
         FIT => {
             fit(child(), inside(frame()));
+            0
+        }
+        FOCUS => {
+            follow(Follow::give_focus);
             0
         }
         WM_COPYDATA => {
@@ -463,7 +503,9 @@ unsafe extern "system" fn on_ear(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRE
     }
 }
 
-/// Something happened to a window of aLogs, or ours came to the front.
+thread_local!(static LAST_FIT: std::cell::Cell<Instant> = std::cell::Cell::new(Instant::now()));
+
+/// Something happened to a window of aLogs or the app, or ours came to the front.
 unsafe extern "system" fn on_event(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, _: i32, _: u32, _: u32) {
     let alogs = ALOGS_WINDOW.load(Relaxed) as HWND;
     if object != OBJID_WINDOW || h.is_null() {
@@ -471,6 +513,11 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, event: u32, h: HWND, object
     }
     if h == alogs {
         follow(Follow::lay);
+    } else if event == EVENT_OBJECT_LOCATIONCHANGE && h == child() {
+        // the app chose a size itself. (Not at every one: it may refuse ours)
+        if win::size(h) != inside(frame()) && LAST_FIT.with(|t| t.replace(Instant::now()).elapsed()) > Duration::from_millis(100) {
+            fit(h, inside(frame()));
+        }
     } else if h == frame() && event == EVENT_SYSTEM_FOREGROUND && follow(|f| !f.alone) == Some(true) {
         // a click in the studio: aLogs comes along, else another window may lie between the two
         unsafe { SetWindowPos(alogs, frame(), 0, 0, 0, 0, SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
@@ -526,13 +573,16 @@ pub fn run(order: Order) -> i32 {
     let (exe, mut args) = (order.exe.clone(), order.args.clone());
     args.extend(["-parentHWND".into(), (h as isize).to_string()]);
     let pid = order.alogs;
+    windowed::set(&order.data);
     let _ = ORDER.set(order);
 
     let mut c = Command::new(&exe);
     c.args(&args).current_dir(exe.parent().unwrap_or(&exe)).creation_flags(CREATE_NEW_PROCESS_GROUP | NORMAL_PRIORITY_CLASS);
-    if c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_err() {
+    let Ok(app) = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+        windowed::put_back(&ORDER.get().expect("set above").data);
         return NOT_STARTED;
-    }
+    };
+    let app = app.id();
 
     std::thread::spawn(move || {
         FOLLOW.set(Some(Follow {
@@ -544,6 +594,8 @@ pub fn run(order: Order) -> i32 {
             was_inside: false,
             missing: 0,
             empty: 0,
+            refused: 0,
+            focus: false,
             looks: 0,
             gone: None,
             closing: None,
@@ -561,6 +613,7 @@ pub fn run(order: Order) -> i32 {
                 (EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER, pid),
                 (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, pid),
                 (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, pid),
+                (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, app),
             ] {
                 SetWinEventHook(from, to, null_mut(), Some(on_event), of, 0, WINEVENT_OUTOFCONTEXT);
             }
@@ -602,15 +655,18 @@ mod tests {
         assert_eq!(area(&z, full), Some([446, 187, 2384, 1373]));
         (p.mouse, p.on_page) = (Some([537.6, 316.8]), [360.0, 360.0]);
         assert_eq!(edges(&p, full, dpi, Some((z, 1.8))), Some(z));
+        // aLogs has changed its size again since the page said this: what counts is the size it saw
+        (p.window, p.mouse) = ([1920.0, 1040.0], Some([537.6, 316.8]));
+        assert_eq!(edges(&p, [2700, 1400], dpi, Some((z, 1.8))), Some(z));
         // nonsense
-        p.size = [0, 0];
+        (p.size, p.window) = ([0, 0], [0.0, 0.0]);
         assert_eq!(edges(&p, full, dpi, Some((z, 1.8))), Some(z));
         assert_eq!(area(&z, [300, 100]), None);
     }
 
     #[test]
     fn what_is_told_reads_again() {
-        for t in [Tell::Place(Place { shown: true, mouse: Some([1.5, 2.0]), on_page: [0.5, 1.0], size: [3, 4], top: 5, scale: 1.8 }), Tell::Gone, Tell::Close, Tell::Front] {
+        for t in [Tell::Place(Place { shown: true, mouse: Some([1.5, 2.0]), on_page: [0.5, 1.0], window: [6.5, 7.0], size: [3, 4], top: 5, scale: 1.8 }), Tell::Gone, Tell::Close, Tell::Front] {
             assert_eq!(serde_json::from_slice::<Tell>(&serde_json::to_vec(&t).unwrap()).unwrap(), t);
         }
     }

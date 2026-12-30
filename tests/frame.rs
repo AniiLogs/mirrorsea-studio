@@ -6,7 +6,7 @@
 mod common;
 use common::*;
 use mirrorsea::frame::{self, Place, Tell};
-use mirrorsea::win;
+use mirrorsea::{win, windowed};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -112,7 +112,10 @@ fn rect(h: HWND) -> [i32; 4] {
 fn until(what: &str, ok: impl Fn() -> bool) -> Duration {
     let start = Instant::now();
     while !ok() {
-        assert!(start.elapsed() < Duration::from_secs(15), "{what}");
+        if start.elapsed() > Duration::from_secs(15) {
+            let logs = fs::read_dir("target/tmp").unwrap().flatten().filter_map(|d| fs::read_to_string(d.path().join("plugin-data/mirrorsea/launcher.log")).ok()).collect::<String>();
+            panic!("{what}: {logs}");
+        }
         std::thread::sleep(Duration::from_millis(5));
     }
     start.elapsed()
@@ -132,6 +135,7 @@ impl Alogs {
         for (name, text) in beside {
             fs::write(app.join(name), text).unwrap();
         }
+        win::set_number(windowed::KEY, windowed::MODE, Some(0)); // the player's: full screen
         fs::copy("app.json", plugin.join("app.json")).unwrap();
         fs::copy(exe, plugin.join("mirrorsea-launcher.exe")).unwrap();
         let mut a = Alogs { dir, data, window: window(), launcher: None, number: 0 };
@@ -166,7 +170,7 @@ impl Alogs {
         let dpi = f64::from(unsafe { GetDpiForWindow(self.window) }) / 96.0;
         let mouse = PAGE.map(|v| (f64::from(v) + 90.0) / dpi);
         let size = [r.right - PAGE[0] - 42, r.bottom - PAGE[1]];
-        let place = Place { shown, mouse: measured.then_some(mouse), on_page: [90.0, 90.0], size, top: 60, scale: dpi };
+        let place = Place { shown, mouse: measured.then_some(mouse), on_page: [90.0, 90.0], window: [f64::from(r.right) / dpi, f64::from(r.bottom) / dpi], size, top: 60, scale: dpi };
         let mut body = serde_json::to_value(place).unwrap();
         body["command"] = "place".into();
         self.command(body);
@@ -209,6 +213,15 @@ impl Alogs {
         }
     }
 
+    fn frame_resized(&self) {
+        let start = Instant::now();
+        while rect(frame_window()) != self.right() {
+            let (is, app) = (rect(frame_window()), rect(app_window()));
+            assert!(start.elapsed() < Duration::from_secs(5), "frame {is:?}, should {:?}, app {app:?}, seen {}: {}\n{}", self.right(), seen(), self.says(), self.log());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// Does something to aLogs' window, on its own thread as aLogs does: it must not be held up.
     fn does(&self, what: &str, f: impl FnOnce(HWND)) {
         let start = Instant::now();
@@ -234,7 +247,12 @@ impl Drop for Alogs {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+        win::set_number(windowed::KEY, windowed::MODE, None);
     }
+}
+
+fn mode() -> Option<u32> {
+    win::number(windowed::KEY, windowed::MODE)
 }
 
 /// The frame, and the app's window in it.
@@ -266,6 +284,7 @@ fn on_a_desktop_inside() {
     let hang = |a: &Alogs, ms: u32| {
         fs::write(a.data.join("studio/hang.txt"), ms.to_string()).unwrap();
         until("hangs", || !a.data.join("studio/hang.txt").exists());
+        mirrorsea::log(&a.data, &format!("HANG {ms}"));
     };
     for hangs in [false, true] {
         let hang = |a: &Alogs| if hangs { hang(a, 1200) };
@@ -275,7 +294,7 @@ fn on_a_desktop_inside() {
         until("moved along", || fits(&a));
         hang(&a);
         a.does("resize", |h| unsafe { SetWindowPos(h, null_mut(), 0, 0, 1300, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); });
-        until("frame resized", || rect(frame_window()) == a.right());
+        a.frame_resized();
         a.page(true, false);
         until("resized along", || fits(&a));
         hang(&a);
@@ -283,12 +302,12 @@ fn on_a_desktop_inside() {
         until("above", || above(&a));
         hang(&a);
         a.does("minimise", |h| unsafe { ShowWindow(h, SW_MINIMIZE); });
-        assert!(until("gone with it", || !seen()) < Duration::from_millis(700));
+        { let d = until("gone with it", || !seen()); assert!(d < Duration::from_millis(700), "{d:?} {}", a.log()); }
         a.does("restore", |h| unsafe { ShowWindow(h, SW_RESTORE); });
         until("back with it", || fits(&a) && above(&a));
         hang(&a);
         a.does("to the tray", |h| unsafe { ShowWindow(h, SW_HIDE); });
-        assert!(until("gone with it", || !seen()) < Duration::from_millis(700));
+        { let d = until("gone with it", || !seen()); assert!(d < Duration::from_millis(700), "{d:?} {}", a.log()); }
         a.does("from the tray", |h| unsafe { ShowWindow(h, SW_SHOW); });
         until("back with it", || fits(&a) && above(&a));
         // another page of aLogs, and back
@@ -302,11 +321,24 @@ fn on_a_desktop_inside() {
         until("resized back", || fits(&a));
     }
 
+    // the player switches the studio to full screen: it doesn't fit, and the page hears it
+    fs::write(a.data.join("studio/full.txt"), "").unwrap();
+    a.until("full", |s| s["inside"] == "full");
+    assert!(rect(frame_window()) == a.right(), "the frame stays in its place");
+    a.command(json!({"command": "close"}));
+    until("the frame is gone", || frame_window().is_null());
+    assert_eq!(mode(), Some(0), "the player's choice");
+    let _ = fs::remove_file(a.data.join("studio/saved.txt"));
+    a.command(json!({"command": "open"}));
+    a.until("inside again", |s| s["inside"] == "inside");
+    a.page(true, true);
+    until("in its place again", || fits(&a));
+
     // everything at once: it hangs, aLogs changes its size, and another page is opened. Hidden while it still hangs
     hang(&a, 3000);
     a.does("resize", |h| unsafe { SetWindowPos(h, null_mut(), 0, 0, 1300, 700, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); });
     a.page(true, false);
-    until("frame resized", || rect(frame_window()) == a.right());
+    a.frame_resized();
     a.page(false, false);
     assert!(until("hidden", || !seen()) < Duration::from_millis(700));
     a.page(true, true);
@@ -338,6 +370,8 @@ fn on_a_desktop_inside() {
     assert!(fs::remove_file(a.data.join("studio/saved.txt")).is_ok(), "it saved");
     until("the frame is gone", || frame_window().is_null());
     assert_eq!(a.says()["problem"], Value::Null);
+    assert_eq!(mode(), Some(0), "the player's window mode is put back");
+    assert!(!a.data.join("window-mode.json").exists());
 
     // opened again; then the plug-in is switched off while its page is open: no place for it any more
     a.command(json!({"command": "open"}));
@@ -360,6 +394,7 @@ fn on_a_desktop_not_inside() {
     let s = a.until("in its own", |s| s["studio"]["running"] == true && s["problem"]["code"] == "inside_failed");
     assert_eq!(s["inside"], Value::Null);
     assert!(frame_window().is_null() && !a.started().contains("-parentHWND"));
+    assert_eq!(mode(), Some(0), "in its own window as the player wants it");
     drop(a);
     // it doesn't care for the switch: left as it is
     let mut a = Alogs::new("own", &[("own-window.txt", "")]);
@@ -386,7 +421,7 @@ fn on_a_desktop_not_inside() {
         };
         let mut f = Command::new(env!("CARGO_BIN_EXE_mirrorsea-launcher")).arg(frame::SWITCH).arg(serde_json::to_string(&order).unwrap()).spawn().unwrap();
         until("inside", || frame::state() == Some("inside"));
-        frame::tell(&Tell::Place(Place { shown: true, mouse: Some([100.0, 50.0]), on_page: [0.0, 0.0], size: [600, 400], top: 40, scale: 1.0 }));
+        frame::tell(&Tell::Place(Place { shown: true, mouse: Some([100.0, 50.0]), on_page: [0.0, 0.0], size: [600, 400], top: 40, scale: 1.0, ..Place::default() }));
         until("shown", seen);
         fs::write(a.data.join("studio/hang.txt"), "1000").unwrap();
         std::thread::sleep(Duration::from_millis(300));

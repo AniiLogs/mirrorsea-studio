@@ -15,7 +15,7 @@ use mirrorsea::frame::{self, Order, Tell};
 use mirrorsea::install::{self, Install, Shared};
 use mirrorsea::places::{self, Place, Settings};
 use mirrorsea::problem::{Problem, STOPPED, code_of, problem};
-use mirrorsea::{ask_to_close, log, now_ms, read_json, status, win, write_whole};
+use mirrorsea::{ask_to_close, log, now_ms, read_json, status, win, windowed, write_whole};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::windows::process::CommandExt;
@@ -104,6 +104,9 @@ fn main() {
         log(&data, &format!("the old version isn't back yet: {}: {}", p.code, p.detail)); // the next install or start tries again
     }
     let mut it = Launcher { data, plugin, alogs, problem: app.as_ref().err().cloned(), app, opened: None, frame: None, page: frame::Place::default(), told: true, closed: Arc::default(), in_job: false, installing: None, damaged: false, last: String::new() };
+    if frame::state().is_none() && win::find_studio(&it.studio().0.exe).is_none() {
+        windowed::put_back(&it.data); // the PC went off while the studio was inside aLogs
+    }
     if it.studio().1 {
         it.problem = None; // nothing to install, so it doesn't matter yet that this version can't
     }
@@ -208,7 +211,7 @@ impl Launcher {
                 let _ = frame::tell(&Tell::Front);
                 return;
             }
-            None if self.frame.is_none() => {}
+            None if self.frame_ended() => {}
             _ => return, // the page shows it
         }
         if let Some(r) = win::find_studio(&place.exe) {
@@ -280,8 +283,22 @@ impl Launcher {
         }
     }
 
+    /// No frame, or it has just ended (its window goes a moment before its program does).
+    fn frame_ended(&self) -> bool {
+        let Some(frame) = &self.frame else { return true };
+        let start = Instant::now();
+        while frame.ended().is_none() {
+            if start.elapsed() > Duration::from_millis(300) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
     /// In a window of its own.
     fn open_alone(&mut self, place: Place, args: Vec<String>) {
+        windowed::put_back(&self.data);
         match self.start(&place.exe, &args, place.exe.parent().unwrap_or(Path::new("."))) {
             Ok(pid) => {
                 self.log(&format!("started {} {args:?} (pid {pid})", place.exe.display()));
@@ -418,7 +435,7 @@ impl Launcher {
                 "pid": running.map_or(0, |r| r.pid),
                 "ours": running.is_some_and(|r| r.here && self.opened.as_ref().is_some_and(|p| p.exe == place.exe)),
             },
-            // inside aLogs: "starting", "inside", "hangs", "closing"; "alone" or null in a window of its own, or not running
+            // inside aLogs: "starting", "inside", "hangs", "closing", "full"; "alone" or null in a window of its own, or not running
             "inside": frame::state().or(self.frame.as_ref().map(|_| "starting")),
             "last": self.last,
             "error": self.problem.as_ref().map_or(String::new(), |p| format!("{}: {}", p.code, p.detail)),
