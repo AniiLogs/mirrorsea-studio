@@ -7,7 +7,7 @@
   "settings": "page/settings.html",
   "needs": ["capture"],
   "notices": {},
-  "min_alogs": "0.1.40",
+  "min_alogs": "0.1.50",
   "updates": "approved",
   "exe": "mirrorsea-launcher.exe",
   "args": [],

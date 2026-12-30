@@ -57,7 +57,7 @@ The studio shows inside aLogs, over the plug-in's page; "in a window of its own"
 - Whatever aLogs draws over the page itself (a dialog) lies under the studio.
 
 - `"full_page"` in `plugin.json` gives it everything right of aLogs' sidebar, and a light there instead of a switch
-  (from the next aLogs after 0.1.49; an older one shows its name, description and switch as before). The light follows the
+  (from aLogs 0.1.50 on, which `min_alogs` asks for). The light follows the
   program named in `hosted\app.json`, which the launcher leaves there when it stops.
 
 ## Commands and status
@@ -79,6 +79,12 @@ isn't higher.
 2. The owner says yes. Then **Publish** (Actions › Publish › Run workflow, with the version) moves `main` to that version
    and publishes the draft. Every player's aLogs offers it within about 15 minutes.
 3. On the page, "Update available" then offers the app's new version.
+
+**Taking a version back.** A published version can't be replaced. Better: a newer one, which every player is offered within
+about 15 minutes. For something harmful, the owner blocks it in aLogs' signed list on their PC (`cargo xtask plugin-block
+mirrorsea <version>`, or `"*"` for all of them, then the upload it names): it stops running at every player's next check.
+Setting the release back to a draft only keeps it from new players. The studio in the player's data folder, and what they
+made, stay in every case.
 
 A push to `main` with a version that isn't published makes a draft the same way, in place of an earlier one.
 

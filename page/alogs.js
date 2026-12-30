@@ -53,7 +53,7 @@ if (document.getElementById("app")) (() => {
     switch (st.offer) {
       case "install": return {
         title: "Install Mirrorsea Studio",
-        text: `The studio is a program of its own, made by Abzu. aLogs downloads version ${app.version} from Abzu's releases on GitHub (${size}), checks every file and unpacks it (${mb(app.unpacked)}). It needs Aniimo installed on this PC. At its first start it adds about 280 MB of copies of the game's shaders.`,
+        text: `The studio is a program of its own, made by Abzu. aLogs downloads version ${app.version} from Abzu's releases on GitHub (${size}), checks every file and unpacks it (${mb(app.unpacked)}). It needs Aniimo installed on this PC, from Steam or with the publisher's launcher. At its first start it adds about 280 MB of copies of the game's shaders.`,
         main: go("Install"),
         note: "You have it already, in another folder? Name that folder in General Settings › Mirrorsea Studio.",
       };
