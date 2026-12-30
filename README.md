@@ -6,7 +6,7 @@ A 3D photo studio, character creator and Aniilog for **Aniimo**, made by Abzu. I
 
 ### [Download the installer](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest/download/mirrorsea-studio-setup.exe)
 
-For Windows 10 and 11. Aniimo has to be installed on the same PC. [Other ways to get it](#get-it)
+For Windows 10 and 11. Aniimo has to be installed on the same PC, from Steam or with the publisher's launcher. [Other ways to get it](#get-it)
 
 > Unofficial fan tool, not affiliated with or endorsed by Pawprint Studio. Models, art, music, icons and game terms come from the game's own files and belong to their owners.
 
@@ -56,7 +56,7 @@ It never touches the running game and sends nothing about you or your PC.
 
 **Reads**
 - The files of your installed Aniimo. It never changes, moves or deletes them. Close the studio before you update Aniimo.
-- To find the game when it is not in one of the usual folders: Windows' list of installed programs, and the folder named in Aniimo's own log file.
+- To find the game: Steam's folder in the registry and its list of libraries. When the game is not in one of the usual folders, also Windows' list of installed programs and the folder named in Aniimo's own log file.
 - Only after you press "Read from the game", and only until you are done: the picture on your screen, to copy your look. The pictures are not saved. While aLogs runs, the studio uses the picture that aLogs already shares with its plug-ins.
 - Only on the page "Look code": the small file in which the game keeps the look you are editing (`AppData\LocalLow\Aniimo\Aniimo\*_avatar.json`).
 - Only when you open Import or press a button that pastes: the clipboard, for a look code, a pose code, a design code or a picture.
