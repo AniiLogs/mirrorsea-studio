@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Mirrorsea Studio settings</title><link rel="stylesheet" href="style.css"></head>
+<head><meta charset="utf-8"><title>Mirrorsea Studio settings</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="alogs.css"></head>
 <body>
-  <label for="path">Folder of Mirrorsea Studio (leave empty: the installed one is found by itself)</label>
+  <label for="path">Folder of Mirrorsea Studio (leave empty: the one aLogs installed is used, else the one you installed)</label>
   <input type="text" id="path" placeholder="for example D:\Games\Mirrorsea Studio">
   <label class="check"><input type="checkbox" id="auto"> Open Mirrorsea Studio as soon as I open its page</label>
   <label class="check"><input type="checkbox" id="close"> Close Mirrorsea Studio when I leave its page (about a minute later)</label>
-  <label class="check"><input type="checkbox" id="with"> Close Mirrorsea Studio when aLogs is closed</label>
+  <label class="check"><input type="checkbox" id="with"> Close Mirrorsea Studio when aLogs is closed (inside aLogs it always does)</label>
   <p style="margin-top:12px"><button id="save">Save</button> <span class="note" id="msg"></span></p>
   <script src="bridge.js"></script>
+  <script src="alogs.js"></script>
   <script>
     "use strict";
     const $ = (id) => document.getElementById(id);

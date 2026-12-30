@@ -1,0 +1,135 @@
+name: New app version
+
+# Looks at Abzu's releases (github.com/FishboyAbzu/mirrorsea-studio, mirrorsea-studio.json). For an app version newer
+# than app.json's it prepares the plug-in's version for it: app.json, plugin.json's version and the patch notes on the
+# branch "new-app-version", the app's zip checked against its list and by Windows' antivirus, and a DRAFT release with
+# the plug-in's zip. A draft reaches nobody; it waits for the owner's OK ("Publish", publish.yml).
+#
+# Only GitHub's own actions and the token GitHub gives each run; no key. (GitHub runs a schedule only from main, turns
+# schedules off in forks until someone enables this workflow under Actions, and off again after 60 quiet days.)
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:   # by hand: makes the branch and the draft again even if they are there
+
+env:
+  # THE SWITCH. "false": every new version waits as a draft for the owner's OK. "true": it is published by itself, to
+  # every player, with nobody looking at it first. Only the owner decides this.
+  PUBLISH_BY_ITSELF: "false"
+  MAKER: https://github.com/FishboyAbzu/mirrorsea-studio
+  BRANCH: new-app-version
+
+permissions:
+  contents: read
+
+concurrency: new-app-version
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only to see drafts; nothing is written here
+    outputs:
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL --retry 3 -o theirs.json "$MAKER/releases/latest/download/mirrorsea-studio.json"
+          version=$(jq -r .version theirs.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version '$version'"; exit 1; }
+          new=true
+          # (a version whose list of files isn't in app.json yet counts as new)
+          if [ "$(jq -r .version app.json)" = "$version" ] && [ "$(jq '.files | length' app.json)" -gt 0 ]; then
+            new=false; why="app.json names it already"
+            # a zip of theirs replaced under the same version: no player could install it any more (another checksum)
+            if [ "$(jq -r .sha256 app.json)" != "$(jq -r .sha256 theirs.json)" ]; then
+              echo "::error::Abzu's $version is another file than the one app.json names: look at it, then a new version of the plug-in"; exit 1
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = schedule ] && git merge-base --is-ancestor origin/main "origin/$BRANCH" 2> /dev/null \
+            && [ "$(git show "origin/$BRANCH:app.json" | jq -r .version)" = "$version" ] \
+            && gh release view "v$(git show "origin/$BRANCH:plugin.json" | jq -r .version)" > /dev/null 2>&1; then
+            # (the branch without its draft: the last run failed on the way, so once more)
+            new=false; why="prepared already, waiting for the owner"
+          fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          # (their page and launcher aren't taken over by themselves: ALOGS.md, "Taking over Abzu's changes")
+          git fetch -q "$MAKER" main
+          changed=$(git diff --stat "origin/main...FETCH_HEAD" -- page launcher plugin.json)
+          if [ -n "$changed" ]; then printf '### Changed in Abzu'"'"'s plug-in since the last merge\n```\n%s\n```\n' "$changed" >> "$GITHUB_STEP_SUMMARY"; fi
+          echo "Abzu's newest version: $version. ${why:-Preparing the plug-in for it.}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  write:
+    needs: look
+    if: needs.look.outputs.new == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # the branch
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Rust
+        run: rustup show active-toolchain || rustup default stable
+      - name: app.json, plugin.json and the patch notes
+        shell: bash
+        run: |
+          mkdir -p target/theirs
+          curl -fsSL --retry 3 -o target/theirs/app.json "$MAKER/releases/latest/download/mirrorsea-studio.json"
+          version=$(jq -r .version target/theirs/app.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          curl -fsSL --retry 3 -o target/theirs/CHANGELOG.md "https://raw.githubusercontent.com/${MAKER#https://github.com/}/v$version/CHANGELOG.md"
+          cargo build --release --locked --bin prepare
+          ./target/release/prepare.exe write target/theirs/app.json target/theirs/CHANGELOG.md
+      - name: The app's zip is what the list says
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o target/theirs/app.zip "$(jq -r .url app.json)"
+          ./target/release/prepare.exe zip target/theirs/app.zip | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Windows' antivirus
+        shell: pwsh
+        run: ./.github/scripts/antivirus.ps1 -Only target/theirs/app.zip
+      - id: commit
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add app.json plugin.json CHANGELOG.md
+          git commit -m "Mirrorsea Studio $(jq -r .version app.json)"
+          git push --force origin "$BRANCH"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  pack:
+    needs: write
+    uses: ./.github/workflows/pack.yml
+    with:
+      ref: ${{ needs.write.outputs.commit }}
+
+  draft:
+    needs: [write, pack]
+    if: needs.pack.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: plugin, path: dist }
+      - name: The draft
+        env:
+          COMMIT: ${{ needs.write.outputs.commit }}
+        run: bash .github/scripts/draft.sh "$VERSION" "$COMMIT"
+      - name: Publish it (only with the switch above on)
+        if: env.PUBLISH_BY_ITSELF == 'true'
+        run: bash .github/scripts/publish.sh "$VERSION"

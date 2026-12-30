@@ -1,10 +1,12 @@
 # Mirrorsea Studio
 
+> **This is AniiLogs' copy of [Abzu's repository](https://github.com/FishboyAbzu/mirrorsea-studio).** It holds only the plug-in that installs, updates and opens Mirrorsea Studio in aLogs: [ALOGS.md](ALOGS.md). The studio is made by Abzu and always comes from [Abzu's releases](https://github.com/FishboyAbzu/mirrorsea-studio/releases).
+
 A 3D photo studio, character creator and Aniilog for **Aniimo**, made by Abzu. It opens from inside [aLogs](https://github.com/AniiLogs/aLogs), or on its own.
 
 ### [Download the installer](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest/download/mirrorsea-studio-setup.exe)
 
-For Windows 10 and 11. Aniimo has to be installed on the same PC. [Other ways to get it](#get-it)
+For Windows 10 and 11. Aniimo has to be installed on the same PC, from Steam or with the publisher's launcher. [Other ways to get it](#get-it)
 
 > Unofficial fan tool, not affiliated with or endorsed by Pawprint Studio. Models, art, music, icons and game terms come from the game's own files and belong to their owners.
 
@@ -29,7 +31,7 @@ For Windows 10 and 11. Aniimo has to be installed on the same PC. [Other ways to
 ## Get it
 
 - **The installer** (the easy way): open [`mirrorsea-studio-setup.exe`](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest/download/mirrorsea-studio-setup.exe). It asks for a folder and makes the shortcuts. For an update open the new one: your characters, poses, designs and photos stay. If you used the zip until now, choose its folder: what you made is in there. To remove it: Windows' Settings, Apps, Mirrorsea Studio.
-- **In aLogs** (0.1.40 or newer): open the page "Mirrorsea Studio" and press its button. It finds the installed app by itself.
+- **In aLogs** (0.1.50 or newer): General Settings › Plug-ins › Approved plug-ins › Mirrorsea Studio › **Install**. Then open its page in the sidebar and press **Install** there too. It downloads the app from Abzu's releases, checks it, and offers each update there. If you installed the app yourself, it opens that one. The studio opens inside aLogs, or in a window of its own if you tick that box.
 - **Without the installer**: unpack `mirrorsea-studio-<version>-win64.zip` from the [newest release](https://github.com/FishboyAbzu/mirrorsea-studio/releases/latest) anywhere you like and start `MirrorseaStudio.exe`.
 
 You need Windows 10 or 11 (64 bit), Aniimo installed on the same PC, a graphics card with DirectX 11 and 4 GB of memory (8 GB for 4K), and about 500 MB of free space.
@@ -54,7 +56,7 @@ It never touches the running game and sends nothing about you or your PC.
 
 **Reads**
 - The files of your installed Aniimo. It never changes, moves or deletes them. Close the studio before you update Aniimo.
-- To find the game when it is not in one of the usual folders: Windows' list of installed programs, and the folder named in Aniimo's own log file.
+- To find the game: Steam's folder in the registry and its list of libraries. When the game is not in one of the usual folders, also Windows' list of installed programs and the folder named in Aniimo's own log file.
 - Only after you press "Read from the game", and only until you are done: the picture on your screen, to copy your look. The pictures are not saved. While aLogs runs, the studio uses the picture that aLogs already shares with its plug-ins.
 - Only on the page "Look code": the small file in which the game keeps the look you are editing (`AppData\LocalLow\Aniimo\Aniimo\*_avatar.json`).
 - Only when you open Import or press a button that pastes: the clipboard, for a look code, a pose code, a design code or a picture.

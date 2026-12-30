@@ -1,0 +1,51 @@
+# AniiLogs' launcher for Mirrorsea Studio (ALOGS.md). The maker's own one, in Go, is in launcher/ and isn't built here.
+[package]
+name = "mirrorsea-launcher"   # plugin.json's "exe"
+version = "0.1.0"             # the plug-in's version is plugin.json's; this one needn't follow it
+edition = "2024"
+publish = false
+description = "Installs, updates and opens Mirrorsea Studio (by Abzu) from its page in aLogs"
+
+[lib]
+name = "mirrorsea"
+
+[features]
+# Tests only: app.json may name a release on this PC (http://127.0.0.1). The program players get is built without it.
+trial = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+serde_json = "1"
+winresource = "0.1"           # the program's file details (build.rs)
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
