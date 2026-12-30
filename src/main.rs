@@ -117,6 +117,7 @@ fn main() {
 
     // commands at once; the status twice a second (each one looks through the running programs)
     let mut wrote: Option<Instant> = None;
+    let mut light = None;
     loop {
         let (some, quit) = it.commands(&hosted);
         it.finish_install();
@@ -126,7 +127,16 @@ fn main() {
         }
         if some || wrote.is_none_or(|t| t.elapsed() >= Duration::from_millis(500)) {
             wrote = Some(Instant::now());
-            let _ = write_whole(&hosted.join("status.json"), it.status().to_string().as_bytes());
+            let status = it.status();
+            let _ = write_whole(&hosted.join("status.json"), status.to_string().as_bytes());
+            // the light in aLogs' sidebar follows the program named here, also when this one has stopped: so it stays
+            let pid = status["studio"]["pid"].as_u64().unwrap_or(0) as u32;
+            if light != Some(pid) {
+                let exe = win::image_path(pid).unwrap_or_default();
+                if write_whole(&hosted.join("app.json"), json!({"pid": pid, "exe": exe.to_string_lossy()}).to_string().as_bytes()).is_ok() {
+                    light = Some(pid);
+                }
+            }
         }
         std::thread::sleep(Duration::from_millis(50)); // the studio follows the page
     }

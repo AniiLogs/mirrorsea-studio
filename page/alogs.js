@@ -120,6 +120,7 @@ if (document.getElementById("app")) (() => {
   let wanted = true;       // the player looks at the studio, not at this page
   let inside = null;       // what the launcher says: "starting", "inside", "hangs", "full", or not inside
   let since = 0;           // when it started
+  let moving = false;      // an update or something else is on its way
   let mouse = null;        // the mouse in aLogs' window and in this page: together they say where this page lies
   let seen = `${outerWidth} ${outerHeight}`;   // how large aLogs' window was when this page was last laid out
   let known = false;       // that was told once
@@ -179,15 +180,17 @@ if (document.getElementById("app")) (() => {
         : inside === "hangs" ? "Mirrorsea Studio doesn't answer at the moment. aLogs keeps working."
         : inside === "full" ? "The studio was switched to full screen, which doesn't fit here. Close it and open it again."
         : inside === "starting" ? "Starting…" : `Mirrorsea Studio${version} by Abzu`;
-      const update = st.offer === "update" && !st.job;
-      $("in-page").textContent = update ? "Update available" : st.job ? "Show the update" : "About and settings";
-      $("in-page").className = update ? "new" : "quiet";
+      $("in-page").textContent = st.job ? "Show the update" : "Back to its page";
+      moving = !!st.job;
     }
+    const slow = inside === "starting" && Date.now() - since >= 45000;
+    // the studio has the whole page (the owner, 29 Dec 2026); the bar is there only when the player has to do something
+    $("bar").hidden = !(slow || moving || inside === "hangs" || inside === "full");
     const on = !!inside && wanted;
     $("inside").hidden = !on;
     document.body.classList.toggle("studio", on);
     $("in-text").textContent = inside === "starting"
-      ? Date.now() - since < 45000 ? "Starting Mirrorsea Studio… The first start takes longer: it copies about 280 MB of the game's shaders."
+      ? !slow ? "Starting Mirrorsea Studio… The first start takes longer: it copies about 280 MB of the game's shaders."
         : "Still nothing to see? Close Mirrorsea Studio, then tick “in a window of its own” on the page and open it again."
       : known ? "" : "Move the mouse over this page once, so aLogs knows where to show Mirrorsea Studio.";
     tellPlace();
@@ -209,7 +212,7 @@ if (document.getElementById("app")) (() => {
     $("ver").textContent = `${s.version}${st ? ` (launcher ${st.launcher})` : ""}`;
     $("dot").className = "dot" + (studio?.running ? " on" : studio && !studio.found ? " warn" : "");
     if (!st) {
-      $("state").textContent = s.running ? "Starting…" : "Not running. Is its switch in aLogs' sidebar on?";
+      $("state").textContent = s.running ? "Starting…" : "Not running. Is it switched on in aLogs?";
       $("open").disabled = true;
       $("app").hidden = true;
       shown = "";

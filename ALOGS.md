@@ -44,9 +44,10 @@ The studio shows inside aLogs, over the plug-in's page; "in a window of its own"
   the launcher starts others through a second copy of itself that is gone at once (`--start`).
 - The frame's window and the studio's share their input, so only the frame's own thread moves and hides it, and only the
   other thread asks the studio for something. Otherwise a studio that hangs would keep it from being hidden.
-- **The page says where** (`page/alogs.js`): the command `place` with `shown`, `size` and `top` (the bar above the studio) in
-  pixels of the screen, `scale` (how many of them one of the page's units has: Windows' scaling times aLogs' own zoom), and
-  `mouse` with `on_page`, the mouse in aLogs' window and in the page, which together say where the page lies. That another
+- **The page says where** (`page/alogs.js`): the command `place` with `shown`, `size` and `top` (the bar above the studio, there only
+  when the player has to do something) in pixels of the screen, `scale` (how many of them one of the page's units has: Windows' scaling times aLogs' own zoom), and
+  `mouse` with `on_page`, the mouse in aLogs' window and in the page, which together say where the page lies, and `window`,
+  how large aLogs' window was when the page measured that. That another
   page of aLogs was opened it only notices because nothing is drawn any more, after about 0.4 s.
 - **Windowed while it is inside** (`src/windowed.rs`). The studio has a window mode of its own; in full screen it makes itself
   as large as the screen and refuses every other size, so only its corner would show. It has no switch for it, so the frame
@@ -54,6 +55,10 @@ The studio shows inside aLogs, over the plug-in's page; "in a window of its own"
   player's back once it has closed; `window-mode.json` in the plug-in's data keeps it meanwhile. If the name changes in a
   later version, or the player switches to full screen while it is inside, `inside` says "full" and the page what to do.
 - Whatever aLogs draws over the page itself (a dialog) lies under the studio.
+
+- `"full_page"` in `plugin.json` gives it everything right of aLogs' sidebar, and a light there instead of a switch
+  (from the next aLogs after 0.1.49; an older one shows its name, description and switch as before). The light follows the
+  program named in `hosted\app.json`, which the launcher leaves there when it stops.
 
 ## Commands and status
 

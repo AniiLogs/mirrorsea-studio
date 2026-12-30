@@ -257,7 +257,7 @@ fn mode() -> Option<u32> {
 
 /// The frame, and the app's window in it.
 fn frame_window() -> HWND {
-    unsafe { FindWindowW(wide("AniiLogsMirrorseaFrame").as_ptr(), null()) }
+    unsafe { FindWindowW(wide("AniiLogsMirrorseaFrameTrial").as_ptr(), null()) }
 }
 fn app_window() -> HWND {
     unsafe { GetWindow(frame_window(), GW_CHILD) }

@@ -74,7 +74,7 @@ pub struct Place {
     /// How large aLogs' window was then, counted as the mouse is. (It may have another size by now.)
     pub window: [f64; 2],
     pub size: [i32; 2],
-    /// The bar above the studio.
+    /// The bar above the studio, when it shows.
     pub top: i32,
     /// Windows' scaling times aLogs' zoom: how many pixels one of the page's units has.
     pub scale: f64,
@@ -99,13 +99,17 @@ pub fn edges(place: &Place, now: [i32; 2], dpi: u32, was: Option<(Edges, f64)>) 
         [same(e[0]), inside[1] - same(e[3]) - h]
     });
     let seen = place.mouse.map(|m| [0, 1].map(|i| (m[i] * f64::from(dpi) / 96.0 - place.on_page[i]).round() as i32));
-    let [x, y] = match (seen, kept) {
+    // as high as the window: the page has everything right of the sidebar ("full_page"), so no mouse has to say where
+    let full = ((inside[1] - h).abs() <= 3).then(|| [inside[0] - w, 0]);
+    let [x, y] = match (seen, kept.or(full)) {
         // (whole units, so a few pixels up and down are the same place)
         (Some(s), Some(k)) if (0..2).all(|i| (s[i] - k[i]).abs() <= 3) => k,
         (Some(s), _) => s,
         (None, k) => k?,
     };
-    Some([x, y + place.top, inside[0] - x - w, inside[1] - y - h])
+    // (aLogs gives the page everything to its window's right and lower edge: no sliver of it in between)
+    let flush = |v: i32| if v.abs() <= 3 { 0 } else { v };
+    Some([x, flush(y) + place.top, flush(inside[0] - x - w), flush(inside[1] - y - h)])
 }
 
 /// Left, top, width, height in the window's inside; `None` when nothing is left of it.
@@ -117,7 +121,9 @@ pub fn area(e: &Edges, inside: [i32; 2]) -> Option<[i32; 4]> {
 
 // ---------------------------------------------------------------- the launcher's side
 
-const EAR: &str = "AniiLogsMirrorseaEar";
+// (tests have names of their own: a studio the player has open meanwhile never hears them)
+const EAR: &str = if cfg!(feature = "trial") { "AniiLogsMirrorseaEarTrial" } else { "AniiLogsMirrorseaEar" };
+const FRAME_CLASS: &str = if cfg!(feature = "trial") { "AniiLogsMirrorseaFrameTrial" } else { "AniiLogsMirrorseaFrame" };
 const ASK: u32 = WM_APP + 1;
 
 fn ear() -> HWND {
@@ -562,7 +568,7 @@ pub fn run(order: Order) -> i32 {
         return NOT_STARTED;
     }
     ALOGS_WINDOW.store(alogs as isize, Relaxed);
-    let name = class("AniiLogsMirrorseaFrame", on_frame);
+    let name = class(FRAME_CLASS, on_frame);
     let h = unsafe {
         CreateWindowExW(WS_EX_TOOLWINDOW, name.as_ptr(), null(), WS_POPUP | WS_CLIPCHILDREN, 0, 0, 1280, 720, null_mut(), null_mut(), GetModuleHandleW(null()), null())
     };
@@ -658,6 +664,10 @@ mod tests {
         // aLogs has changed its size again since the page said this: what counts is the size it saw
         (p.window, p.mouse) = ([1920.0, 1040.0], Some([537.6, 316.8]));
         assert_eq!(edges(&p, [2700, 1400], dpi, Some((z, 1.8))), Some(z));
+        // everything right of the sidebar: right at once, and no sliver when the numbers are rounded
+        let whole = Place { shown: true, size: [2442, 1559], scale: 1.8, ..Place::default() };
+        assert_eq!(edges(&whole, full, dpi, None), Some([438, 0, 0, 0]));
+        assert_eq!(edges(&Place { size: [2442, 1400], ..whole }, full, dpi, None), None);
         // nonsense
         (p.size, p.window) = ([0, 0], [0.0, 0.0]);
         assert_eq!(edges(&p, full, dpi, Some((z, 1.8))), Some(z));

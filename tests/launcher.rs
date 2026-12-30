@@ -213,9 +213,25 @@ fn an_own_copy_opens_though_nothing_can_be_installed() {
     a.command(json!({"command": "open"}));
     let pid = a.until("open", running)["studio"]["pid"].as_u64().unwrap() as u32;
     started(&own);
+    // the light in aLogs' sidebar: which program it follows, also after the launcher has stopped
+    let light = |a: &Alogs, pid: u32, exe: &Path| {
+        let start = Instant::now();
+        let read = || serde_json::from_str::<Value>(&fs::read_to_string(a.data.join("hosted/app.json")).unwrap_or_default()).unwrap_or_default();
+        while read()["pid"] != pid {
+            assert!(start.elapsed() < Duration::from_secs(5), "{pid}: {}", read());
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        assert!(mirrorsea::places::same_path(Path::new(read()["exe"].as_str().unwrap()), exe), "{}", read());
+    };
+    light(&a, pid, &own.join("MirrorseaStudio.exe"));
+    a.quit();
+    light(&a, pid, &own.join("MirrorseaStudio.exe"));
+    let mut a = Alogs::start(&dir.0, &r, std::process::id());
+    a.until("still open", running);
     a.command(json!({"command": "close"}));
     a.until("closed", |s| !running(s));
     ended(pid);
+    light(&a, 0, Path::new(""));
 }
 
 /// aLogs goes, or stops the plug-in in the middle of a download: the launcher is gone at once, the app stays open (unless

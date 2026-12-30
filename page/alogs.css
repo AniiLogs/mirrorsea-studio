@@ -8,7 +8,8 @@
   --teal: var(--accent-text); --pink: var(--gold-text); --card: var(--panel);
   color: var(--text); scrollbar-color: var(--line) transparent;
 }
-.head { display: none; }   /* aLogs writes the name and what it is above the page */
+body { padding: 22px 28px; }   /* aLogs gives it the whole place right of its sidebar (plugin.json "full_page") */
+.head { display: none; }   /* the sidebar says its name */
 b, summary:hover { color: var(--text); }
 button { color: var(--on-accent); background: var(--accent); border-radius: 999px; }
 button.quiet { color: var(--text); background: var(--panel-2); border: 1px solid var(--line); font-weight: 400; }
@@ -41,14 +42,13 @@ input[type=checkbox] { accent-color: var(--accent); }
 [hidden] { display: none !important; }
 .app .path { overflow-wrap: anywhere; }
 
-/* The studio inside aLogs: a bar, and the place its window lies over. Nothing else of the page shows then. */
+/* The studio inside aLogs: its window lies over all of the page. The bar above it shows only when something is wrong. */
 body.studio { margin: 0; padding: 0; height: 100vh; overflow: hidden; }
 body.studio > :not(.inside) { display: none; }
 .inside { display: flex; flex-direction: column; height: 100vh; }
-.inside-bar { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; }
+.inside-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .inside-bar .state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inside-bar button { padding: 6px 14px; }
-.inside-bar button.new { color: var(--on-accent); background: var(--accent); }
-.stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: var(--panel); border-radius: 12px 12px 0 0; }
+.stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: var(--panel); }
 .stage p { margin: 0; max-width: 60ch; text-align: center; color: var(--muted); }
 .check.own { margin: 10px 0 12px; }

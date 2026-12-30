@@ -12,6 +12,7 @@
   "exe": "mirrorsea-launcher.exe",
   "args": [],
   "runs": "page",
+  "full_page": true,
   "default": true,
   "opt_in": false,
   "about": "Opens Mirrorsea Studio, Abzu's 3D Aniimo photo studio, character creator and Aniilog, from inside aLogs."
