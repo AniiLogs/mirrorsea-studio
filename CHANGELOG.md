@@ -2,6 +2,15 @@
 
 Each `## x.y.z` section is one version, the newest first. aLogs shows them under General Settings › Plug-ins › Patch notes.
 
+## 1.0.1957
+
+### New
+- **The Steam version of Aniimo works.** The studio finds it by itself, in every Steam library. If you have both versions installed, it uses the newer one.
+- **Legendary Aniipod effects:** give a Sparkling Aniimo the glitter of Departure with the Wind or Echoes of the Singing Sea, in the 3D Viewer and in the Photo Studio. Saved photo studios keep it.
+
+### Improved
+- Up to date with the game of December 29.
+
 ## 1.0.1955
 
 ### New
