@@ -83,8 +83,8 @@ isn't higher.
 A push to `main` with a version that isn't published makes a draft the same way, in place of an earlier one.
 
 A release's tag must be new here. This fork came with Abzu's tags `v1.0.1871` and `v1.0.1955`, which name commits without
-our files: before the plug-in's 1.0.1955 can be drafted, `v1.0.1955` has to be deleted in this repository. Don't push
-Abzu's tags here (`git push --tags`).
+our files; the plug-in's first version is 1.0.1957, so neither is in the way. Don't push Abzu's tags here
+(`git push --tags`).
 
 GitHub turns schedules off in forks: enable "New app version" once under Actions, and again if GitHub turns it off after
 60 days without a change here.

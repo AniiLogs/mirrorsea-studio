@@ -5,6 +5,8 @@ Each `## x.y.z` section is one version, the newest first. aLogs shows them under
 ## 1.0.1957
 
 ### New
+- **Install it in aLogs.** Its page in aLogs downloads the studio from Abzu's releases, checks every file, and offers each new version. What you made stays.
+- **It opens inside aLogs**, on its own page. Prefer a window of its own? Tick the box on that page.
 - **The Steam version of Aniimo works.** The studio finds it by itself, in every Steam library. If you have both versions installed, it uses the newer one.
 - **Legendary Aniipod effects:** give a Sparkling Aniimo the glitter of Departure with the Wind or Echoes of the Singing Sea, in the 3D Viewer and in the Photo Studio. Saved photo studios keep it.
 
@@ -18,8 +20,6 @@ Each `## x.y.z` section is one version, the newest first. aLogs shows them under
 - **Build your own backdrop:** the game's building mode with every furniture piece that is out. No costs, no limits, and Up / Down works on every piece. Save as many builds as you like.
 - **Share designs:** export a set or a whole build as a picture or a code, and import the ones of your friends.
 - **Play:** walk through the Homeland as your character or as an Aniimo. Run, dash, jump, swim, glide, use skills and gestures, take a seat.
-- **Install it in aLogs.** Its page in aLogs downloads the studio from Abzu's releases, checks every file, and offers each new version. What you made stays.
-- **It opens inside aLogs**, on its own page. Prefer a window of its own? Tick the box on that page.
 - **An installer.** It makes the shortcuts, updates an older version and takes everything away again when you want. Your characters, poses, designs and photos stay.
 
 ### Improved
