@@ -1,17 +1,17 @@
 {
-  "version": "1.0.1957",
-  "file": "mirrorsea-studio-1.0.1957-win64.zip",
-  "url": "https://github.com/FishboyAbzu/mirrorsea-studio/releases/download/v1.0.1957/mirrorsea-studio-1.0.1957-win64.zip",
-  "size": 35595710,
-  "sha256": "e091219531857360c059434f448da1f039b44445b1743d6475dbd674b25776b7",
+  "version": "1.0.1958",
+  "file": "mirrorsea-studio-1.0.1958-win64.zip",
+  "url": "https://github.com/FishboyAbzu/mirrorsea-studio/releases/download/v1.0.1958/mirrorsea-studio-1.0.1958-win64.zip",
+  "size": 35887044,
+  "sha256": "215b330998cb691168faa61120427987c9330c3900594fe81a070548033cc814",
   "files": {
     "MirrorseaStudio.exe": {
       "size": 666624,
       "sha256": "1f91da5e99e39729f8ebbb7e938e8c8f39aa88ce8fe5d2212eadcc490722fcd9"
     },
     "MirrorseaStudio_Data/Managed/AniimoViewer.dll": {
-      "size": 6259200,
-      "sha256": "c09c3770a53140a8c43a3c6c5772639d2ec94e3ac78a1b72f1959c945a255e71"
+      "size": 6604800,
+      "sha256": "76ed33a03d909d863b09227fae8df6509a1b43c71e374d7adef98f629d957a67"
     },
     "MirrorseaStudio_Data/Managed/FunPlus.WorldX.XRender.Runtime.dll": {
       "size": 7168,
@@ -390,8 +390,8 @@
       "sha256": "2569d1359fdf5976390ff0d7fe084c4c4dc9a24e500a5a0f1877268b349e5ea3"
     },
     "MirrorseaStudio_Data/StreamingAssets/accessory_attach.json": {
-      "size": 1853237,
-      "sha256": "133255190af6bc6a45d58568bd608bf285ee062726409dcd72aebdbd040f9ff1"
+      "size": 1853549,
+      "sha256": "797ffd5952c473f7088376729e24e15f282be938931888a21052fee564450765"
     },
     "MirrorseaStudio_Data/StreamingAssets/aniilog.json": {
       "size": 398943,
@@ -414,16 +414,16 @@
       "sha256": "bbfb70f1ad1d6761596d06c93dbd6c2e5dcc1e32fd64049fa3bfaa42da134853"
     },
     "MirrorseaStudio_Data/StreamingAssets/clothing.json": {
-      "size": 96179,
-      "sha256": "4d0e15650082982bd083ca842df4004df2c8933aad55e7c2fc0be7c8831c4a02"
+      "size": 96927,
+      "sha256": "066366ca48dafa5c502afe26eaae38b941688163f3431b88fdd30660b4733db3"
     },
     "MirrorseaStudio_Data/StreamingAssets/creator.json": {
       "size": 836860,
       "sha256": "3c8b60c1aa4d38edb29a0862871cc3b6a4d0f60e690799cf84dbe067ef1cfbe0"
     },
     "MirrorseaStudio_Data/StreamingAssets/creator_icons.json": {
-      "size": 85566,
-      "sha256": "429a2664e85c5ff6bef579cafb25457ab797c1aa8b9601be4f2dfc8fb9a2571e"
+      "size": 85854,
+      "sha256": "4885f2a26c765908f33e524358832ce604809a55343efae89224f8577477768e"
     },
     "MirrorseaStudio_Data/StreamingAssets/creator_presets.json": {
       "size": 1996,
@@ -495,7 +495,7 @@
     },
     "MirrorseaStudio_Data/StreamingAssets/noise.bin": {
       "size": 524288,
-      "sha256": "0455b2ebafaa75f8d52776a6c9532a2092eb4757e4d13216c182b55e3d79f244"
+      "sha256": "c515f169db5a8165c71afa896403a715c5f51258ddd0b65f47faac98397790b2"
     },
     "MirrorseaStudio_Data/StreamingAssets/npc_anims.json": {
       "size": 894211,
@@ -506,24 +506,24 @@
       "sha256": "fc4fd6592827c4f7aa7c05a67af51154c2bf0b156ba886d4b6bb20706603c5de"
     },
     "MirrorseaStudio_Data/StreamingAssets/outfit_items.json": {
-      "size": 49483,
-      "sha256": "35d7a2405d6012f7a707388c8586145590af2a5e83184250f0e1442afe60143c"
+      "size": 49755,
+      "sha256": "85f141eb3d6bad0de30e974e97876be1f9c10356af40494a19ef2710db08836b"
     },
     "MirrorseaStudio_Data/StreamingAssets/outfit_order.json": {
-      "size": 54688,
-      "sha256": "562ac609ffe360b670a8c7477032722e45537a11247057ab0a567805c24014fd"
+      "size": 54874,
+      "sha256": "09bec6f7cd0c75cc46e05f758cce89d724aea424c79bb8ecedcd49da40ce03eb"
     },
     "MirrorseaStudio_Data/StreamingAssets/part_look.json": {
-      "size": 61148,
-      "sha256": "1f03773ab0755ed4f2fe258055d6294992da9e8a05dab6015e933e637e57e76c"
+      "size": 61442,
+      "sha256": "93ec8a96345eee3f821f705f888e06adb5c6d135b737df6b8a0ee2a2265ea474"
     },
     "MirrorseaStudio_Data/StreamingAssets/part_spring.json": {
       "size": 315049,
       "sha256": "7e0d69a6d27a6ac59212d5d85e72ceb61a5cf1b7fe49475ef36300045a5afc4e"
     },
     "MirrorseaStudio_Data/StreamingAssets/pet_accessories.json": {
-      "size": 1513389,
-      "sha256": "1164543733fe4bedf0dab5b37788c25cc7456dea31988e9877e0cbb95a182fd4"
+      "size": 1513709,
+      "sha256": "c2999124558a0ff98cf2b0d84ee40ee691ef078e0f50f3bbdb8b63bfc0639072"
     },
     "MirrorseaStudio_Data/StreamingAssets/pet_attach_points.json": {
       "size": 165834,
@@ -583,7 +583,7 @@
     },
     "MirrorseaStudio_Data/StreamingAssets/release.json": {
       "size": 56205,
-      "sha256": "16369b94ec1b2f40d8afa2ff1e197a4966291bc7609ec9a968511d79834ed0e4"
+      "sha256": "23a436428dabed1101fb9761e2bac5f5085ffe8d0054394734df142e74bbaa1d"
     },
     "MirrorseaStudio_Data/StreamingAssets/research_gender.json": {
       "size": 1621,
@@ -630,12 +630,28 @@
       "sha256": "c57b699ed3a6c7af51a08acb31d23b7435fe08627a234159f2450826fe67c025"
     },
     "MirrorseaStudio_Data/StreamingAssets/ui_strings.json": {
-      "size": 661756,
-      "sha256": "d3144194cd8676527dda50375da49ba83c14a470f17ba8c6ce36d11608559c5f"
+      "size": 665992,
+      "sha256": "e0f0b6a4aa48ae59bb81a55fdf09386ba332e17edb00c0c096f81ab3d6a96f2d"
     },
     "MirrorseaStudio_Data/StreamingAssets/variants.json": {
       "size": 3054788,
       "sha256": "9614195a5b840304f53467874ba0021cf4b06f32fd1564599c6e3b458f3c1f95"
+    },
+    "MirrorseaStudio_Data/StreamingAssets/world_atmo.json": {
+      "size": 92337,
+      "sha256": "ee31b811a78e655169520f0210eefb14c1eea248c81e3781da89de7eadecd358"
+    },
+    "MirrorseaStudio_Data/StreamingAssets/world_regions.json": {
+      "size": 87380,
+      "sha256": "e43501ab16d317e1a38194e9c8d0c2f437b247cb127e744e775703cd35eb18f6"
+    },
+    "MirrorseaStudio_Data/StreamingAssets/world_spots.json": {
+      "size": 84996,
+      "sha256": "08ae0fdffb9c57fc271bf2fe17eec6dc24941d07fb05e58cd52acc6053520b6d"
+    },
+    "MirrorseaStudio_Data/StreamingAssets/world_things.json": {
+      "size": 268276,
+      "sha256": "3b86d85a293c8e63bba5fb572dfbcac69f5b63b964d138e659f309cd11a14154"
     },
     "MirrorseaStudio_Data/StreamingAssets/xparticles/xparticles.json": {
       "size": 27780,
@@ -651,15 +667,15 @@
     },
     "MirrorseaStudio_Data/boot.config": {
       "size": 164,
-      "sha256": "8ebdb9996aa4d17d1ed7b28186d64bf311bdc3d9345e02a575606fbc409461ed"
+      "sha256": "e05cbfff0aeb9f1efaccb97fa0cd929615a3267562ce9db77191c38e9fd5a332"
     },
     "MirrorseaStudio_Data/globalgamemanagers": {
-      "size": 31156,
-      "sha256": "d5e48f27507d9446648a1404c67a218ba71db61e169a9084f3f347595a68d1aa"
+      "size": 32084,
+      "sha256": "058ea7ec9dce7856e3d0e518717214e87ad18314e97351f9617d0b7e7a7edb66"
     },
     "MirrorseaStudio_Data/globalgamemanagers.assets": {
-      "size": 17440,
-      "sha256": "d439b7e25c920750debdae6c16ac17cb9fc5422297daf54df15fd577570d8010"
+      "size": 18896,
+      "sha256": "fa93cf5b0110fac8732c3cf42f1c4e34526e85abf795c7c74641a23a86d49186"
     },
     "MirrorseaStudio_Data/globalgamemanagers.assets.resS": {
       "size": 2796240,
@@ -674,8 +690,8 @@
       "sha256": "26462d370ef96afbc1742bdeba6609713eb6727a87df8d1cf3f54ef0dad1d384"
     },
     "MirrorseaStudio_Data/resources.assets": {
-      "size": 3010960,
-      "sha256": "1d8caa642bbdacd31700782b834216d631f672f91ebb9dcd8c0804c4d2184360"
+      "size": 3148376,
+      "sha256": "12f92f47b8739e2490232dbfb20b5c3bd49e5ef3ad50c14cdc2a99b99d75ceb6"
     },
     "MirrorseaStudio_Data/resources.assets.resS": {
       "size": 1398128,
@@ -770,8 +786,8 @@
       "sha256": "cab5948ee551512e8730d7d8c732d4540e03fdab75d4e62742e0f5f4cda308b8"
     },
     "README.txt": {
-      "size": 6870,
-      "sha256": "5ae2f6363bcdf1ef80a172ffaa953be3600f9fbaf6f6806c6660162e9a0b347d"
+      "size": 7686,
+      "sha256": "cbb324754be4d830f6d9fd0c6abedbdb6a8c3d8c3fa7f41bda20bbe07e9eed89"
     },
     "THIRD-PARTY-NOTICES.txt": {
       "size": 6234,
@@ -787,7 +803,7 @@
     },
     "version.json": {
       "size": 103,
-      "sha256": "5e3d525de3cc653ee4827c13cab0ce06513ce60bcd0b74dd76fd5f84f838a395"
+      "sha256": "e247e4fa9c90ae96a77a4aa0cfbb90d43089d01bcd5cce1e49d39e2b32e1cde3"
     }
   }
 }
